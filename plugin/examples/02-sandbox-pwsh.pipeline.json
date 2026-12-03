@@ -1,0 +1,44 @@
+{
+  "id": "example.sandbox-untrusted-scan",
+  "meta": {
+    "title": "不可信脚本沙箱执行（L2 AppContainer）",
+    "agent_notes": "演示物理约束三件套：断网 + 白名单 ACL + 禁子进程。适用对象：从网络下载的、来源不明的一次性探测脚本。脚本文件由编排 Agent 先放入 ${root}/plugin/incoming/。若 AppContainer 特性未编译进 runner，此管道直接拒跑（fail-fast），绝不降级到 L1 执行不可信代码。",
+    "requires": ["runner:appcontainer-feature"]
+  },
+  "steps": [
+    {
+      "id": "precheck_script",
+      "tool": "pwsh",
+      "run": "if (-not (Test-Path -LiteralPath '${root}/plugin/incoming/scan.ps1')) { throw 'scan.ps1 not staged'; }; @{ok=$true; sha256=(Get-FileHash -LiteralPath '${root}/plugin/incoming/scan.ps1' -Algorithm SHA256).Hash} | ConvertTo-Json -Compress",
+      "capture": { "mode": "last-line-json", "expect": { "type": "object", "required": ["ok", "sha256"] } },
+      "policy": { "level": "L1", "net": "deny" },
+      "timeout_sec": 15
+    },
+    {
+      "id": "sandboxed_scan",
+      "tool": "sandbox",
+      "run": "& '${root}/plugin/incoming/scan.ps1' -Target '${root}' -OutJson",
+      "capture": { "mode": "last-line-json", "expect": { "type": "object", "required": ["findings"] } },
+      "policy": {
+        "level": "L2",
+        "net": "deny",
+        "fs_read": ["${root}", "${plugin_dir}/incoming"],
+        "fs_write": ["${root}/logs"],
+        "env_pass": ["PATH", "SystemRoot", "TEMP"],
+        "max_memory_mb": 256,
+        "no_child_processes": true
+      },
+      "timeout_sec": 120,
+      "retry": { "times": 1, "backoff_ms": 2000 }
+    },
+    {
+      "id": "digest",
+      "tool": "corpus",
+      "prompt": "读沙箱扫描结果：${sandboxed_scan}。以知识条目格式（# 标题 / 摘要 / 详细说明 / 排查命令）总结发现，末行给出 关键词: 前缀的 3~8 个检索词。",
+      "capture": { "mode": "json", "expect": { "type": "object", "required": ["content"] } },
+      "timeout_sec": 300
+    }
+  ],
+  "on_fail": "abort",
+  "emit": ["pipeline.example.sandbox-untrusted-scan.findings"]
+}

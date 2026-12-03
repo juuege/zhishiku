@@ -1,0 +1,96 @@
+{
+  "kind": "model_tool",
+  "id": "redrill",
+  "name": "redrill（闭卷重练考核 runner）",
+  "origin": {
+    "source": "dsh-ctfpilot@0.4.11 会话注册工具 lib/index.js",
+    "repository": "https://github.com/juuege/ctf-agent（ctfpilot/dsh-plugin）",
+    "snapshot_date": "2026-12-02"
+  },
+  "description": "Closed-book redrill training runner. During an active redrill campaign this is your ONLY engine interface (the raw ctfpilot tool is disabled). Actions: begin(slot) claims a slot and returns its category/flag-format/budget; fast-try(slot) re-runs the engine fast path on the blind copy; recall(category, query) searches the closed-book knowledge pool (exam-set knowledge is physically filtered out); hint(slot, level) returns graded hints; verify(slot, flag) checks a candidate flag and returns MATCH/MISMATCH only (the true flag is never echoed); record(slot, via) credits the slot — via=fast|manual requires an engine verify MATCH, use fail|missing otherwise; fold-done() closes the finished fold. Slots are addressed by id (S01..) — challenge names are not available during the exam.",
+  "input_schema": {
+    "type": "object",
+    "required": ["action"],
+    "additionalProperties": false,
+    "properties": {
+      "action": { "type": "string", "description": "One of: begin, fast-try, recall, hint, verify, record, fold-done." },
+      "slot": { "type": "string", "description": "Slot id (S01..) for begin/fast-try/hint/verify/record." },
+      "flag": { "type": "string", "description": "verify: your candidate flag." },
+      "via": { "type": "string", "description": "record: fast | manual | fail | missing." },
+      "category": { "type": "string", "description": "recall: category filter (crypto|web|reverse|misc|forensics|pwn|osint)." },
+      "query": { "type": "string", "description": "recall: signal keywords, e.g. \"IQ samples BPSK viterbi\"." },
+      "level": { "type": "number", "description": "hint: force level 1..3 (default: next)." },
+      "note": { "type": "string", "description": "record: optional one-line note (no flag content)." }
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "action": { "type": "string" },
+      "ok": { "type": "boolean" },
+      "output": { "type": "string" }
+    }
+  },
+  "usage": {
+    "summary": "闭卷考核模式：考试期间对引擎的唯一合法接口。抽屉制（S01..）、盲副本、真 flag 永不回显、考题知识被物理过滤出闭卷知识池——全部是引擎侧机制约束。",
+    "invocations": [
+      {
+        "args": { "action": "begin", "slot": "S01" },
+        "note": "领取抽屉：返回题型、flag 格式与时间预算（不含题名）",
+        "expect": "slot 元数据；随后到盲副本工作区解题"
+      },
+      {
+        "args": { "action": "fast-try", "slot": "S01" },
+        "note": "在盲副本上重跑引擎快通道（确定性检测器），不接触答案面",
+        "expect": "快通道各检测器结果；MISS 是正常领域返回，不报错"
+      },
+      {
+        "args": { "action": "recall", "category": "misc", "query": "IQ samples BPSK viterbi" },
+        "note": "闭卷知识检索：考题自身的知识卡片已被物理过滤，防止抄解",
+        "expect": "非考题来源的同类案例卡"
+      },
+      {
+        "args": { "action": "verify", "slot": "S01", "flag": "flag{candidate}" },
+        "note": "验证候选 flag，只回 MATCH/MISMATCH——真 flag 从不回显",
+        "expect": "MATCH 后才允许 record 记 fast/manual"
+      },
+      {
+        "args": { "action": "record", "slot": "S01", "via": "manual", "note": "viterbi + BPSK 软判决" },
+        "note": "记账：via=fast|manual 需先有 MATCH；解不出用 fail|missing",
+        "expect": "入账成功；全部抽屉完成后 fold-done 收折"
+      },
+      {
+        "args": { "action": "fold-done" },
+        "note": "收折：.Host 侧自动 stage 下一折盲副本（新副本就位后开解下一折）",
+        "expect": "折状态与新副本就位提示；全部折完成则考核结束"
+      }
+    ],
+    "errors": [
+      {
+        "signal": "redrill <action> requires `slot` (S01..)",
+        "meaning": "需要抽屉 id 的动词缺 slot",
+        "action": "补 slot 重发"
+      },
+      {
+        "signal": "redrill verify requires `flag`: your candidate flag string",
+        "meaning": "verify 缺候选 flag",
+        "action": "带上 flag 参数"
+      },
+      {
+        "signal": "redrill record requires `via`: fast | manual | fail | missing",
+        "meaning": "record 缺记账通道或通道值非法",
+        "action": "四选一；fast/manual 必须先 verify MATCH"
+      },
+      {
+        "signal": "redrill <action> engine failure (rc=N): …",
+        "meaning": "基础设施失败（引擎退出且无 [redrill] 标准输出）",
+        "action": "检查引擎与 python 环境；与 MISS（正常领域结果）区分"
+      }
+    ],
+    "notes": [
+      "考核期 ctfpilot 工具被引擎侧封锁（ERR_REDRILOCK），这是防抄解的 harness 级物理约束。",
+      "hint 有 3 级渐进提示，每次默认下一级；预算内自行权衡是否要提示。",
+      "[host] 前缀的输出行是宿主动作提示（如下一折盲副本 stage 结果），按提示继续即可。"
+    ]
+  }
+}

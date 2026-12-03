@@ -1,0 +1,25 @@
+{
+  "$schema": "./harness.schema.json",
+  "_readme_for_agents": "插件注册表（预埋）。主程序建成后扫描本文件注册的 pipeline 并按需执行。entries[].file 指向同目录的 pipeline 定义（harness.schema.json 校验）。目前所有条目均 disabled: true —— 方案先行的物理落点，改动需连带验证 schema。",
+  "registry_version": 1,
+  "entries": [
+    {
+      "id": "example.pwsh-probe",
+      "file": "examples/01-pwsh-probe.pipeline.json",
+      "disabled": true,
+      "note": "最小范式：pwsh 探测根目录磁盘水位，产出 JSON 摘要。"
+    },
+    {
+      "id": "example.sandbox-untrusted-scan",
+      "file": "examples/02-sandbox-pwsh.pipeline.json",
+      "disabled": true,
+      "note": "L2 沙箱范式：不可信脚本的物理约束执行。"
+    },
+    {
+      "id": "example.tool-chain",
+      "file": "examples/03-tool-chain.pipeline.json",
+      "disabled": true,
+      "note": "三步数据流范式：http（索引服务自检）→ corpus（解析决策）→ tool:ctfpilot（工具落地）。"
+    }
+  ]
+}

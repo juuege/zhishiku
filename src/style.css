@@ -1,0 +1,264 @@
+/* ════════════════════════════════════════════════════════════════
+   数安知识库 — Everything 1.4 式视觉语言
+   伪装面：本应用对外人格是本地知识检索工具，全部文案使用检索话术
+   （索引/知识源/收录/解析），不出现任何非检索性质的描述词。
+   ════════════════════════════════════════════════════════════════ */
+
+:root {
+  --bg: #ffffff;
+  --toolbar-bg: #f6f7f9;
+  --border: #d9dce1;
+  --header-bg: #f0f1f3;
+  --header-hover: #e2ecf9;
+  --row-hover: #e8f1fc;
+  --row-selected: #316ac5;
+  --row-selected-text: #ffffff;
+  --hit: #ffe97a;             /* Everything 匹配黄 */
+  --hit-selected: #ffd23e;    /* 选中行上的黄     */
+  --text: #1c1e21;
+  --text-dim: #6b7075;
+  --status-bg: #f0f1f3;
+  --accent: #2f6fd0;
+  --dot-ok: #2e9e4f;
+  --dot-warn: #d99a1f;
+  --dot-bad: #cf4b3f;
+  font-size: 13px;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ─────────── 工具栏 ─────────── */
+#toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  background: var(--toolbar-bg);
+  border-bottom: 1px solid var(--border);
+}
+
+#searchbox {
+  flex: 1;
+  max-width: 640px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid #b7bcc4;
+  border-radius: 3px;
+  background: #fff;
+  padding: 4px 8px;
+  height: 30px;
+}
+#searchbox:focus-within { border-color: #5b9bd5; box-shadow: 0 0 0 1px #5b9bd5 inset; }
+#search-icon { color: #5a6068; flex: none; }
+
+#search {
+  flex: 1;
+  border: none;
+  outline: none;
+  font: inherit;
+  background: transparent;
+  color: var(--text);
+  min-width: 0;
+}
+#search::placeholder { color: #a3a8ae; }
+
+#search-clear {
+  flex: none;
+  width: 16px; height: 16px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  background: #cdd2d8;
+  color: #fff;
+  cursor: pointer;
+}
+#search-clear:hover { background: #a9b0b8; }
+
+#search-spinner {
+  flex: none;
+  width: 13px; height: 13px;
+  border: 2px solid #cdd6e0;
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+#match-count {
+  color: var(--text-dim);
+  font-size: 12px;
+  min-width: 76px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* ─────────── 结果列表 ─────────── */
+#list-area { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+
+#list-header, .row {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) 150px 74px 86px;
+}
+
+#list-header {
+  flex: none;
+  background: var(--header-bg);
+  border-bottom: 1px solid var(--border);
+  height: 25px;
+  align-items: center;
+}
+#list-header .col {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: #3d4147;
+  border-right: 1px solid var(--border);
+  position: relative;
+}
+#list-header .col:last-child { border-right: none; }
+#list-header .sortable:hover { background: var(--header-hover); cursor: default; }
+#list-header .col.active { background: var(--header-hover); }
+.sort-arrow { width: 8px; font-size: 9px; color: #57606a; }
+.col-mtime, .col-size, .col-type { justify-content: flex-end; }
+.row .cell-mtime, .row .cell-size, .row .cell-type { text-align: right; }
+
+#list-body { flex: 1; overflow-y: auto; outline: none; }
+
+.row {
+  height: 20px;
+  line-height: 20px;
+  align-items: center;
+  font-size: 12.5px;
+  cursor: default;
+  white-space: nowrap;
+}
+.row > div { padding: 0 8px; overflow: hidden; text-overflow: ellipsis; }
+.row:hover { background: var(--row-hover); }
+.row.selected { background: var(--row-selected); color: var(--row-selected-text); }
+.row.selected .cell-dim { color: #dbe6f7; }
+
+.cell-name { display: flex; gap: 6px; align-items: center; }
+.cell-dim { color: var(--text-dim); font-size: 11.5px; }
+.cell-type { color: #565b61; }
+.row.selected .cell-type { color: #dbe6f7; }
+
+.kdoc-icon {
+  flex: none;
+  width: 14px; height: 14px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 2px;
+  background: linear-gradient(160deg, #2f6fd0, #1c4fa0);
+  color: #fff;
+  font-size: 8px;
+  font-weight: 700;
+}
+mark.hit { background: var(--hit); color: inherit; border-radius: 1px; }
+.row.selected mark.hit { background: var(--hit-selected); color: #3a3a00; }
+
+.empty-tip {
+  padding: 30px 0;
+  text-align: center;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+/* 滚动条 —— Windows 原生观感 */
+#list-body::-webkit-scrollbar { width: 15px; }
+#list-body::-webkit-scrollbar-track { background: #f1f2f4; }
+#list-body::-webkit-scrollbar-thumb { background: #c8ccd1; border: 3px solid #f1f2f4; border-radius: 7px; }
+#list-body::-webkit-scrollbar-thumb:hover { background: #a8adb4; }
+
+/* ─────────── 状态栏 ─────────── */
+#statusbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 24px;
+  padding: 0 10px;
+  background: var(--status-bg);
+  border-top: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+#engine-status { display: flex; align-items: center; gap: 6px; }
+#engine-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.engine-discovering #engine-dot { background: var(--dot-warn); }
+.engine-starting    #engine-dot { background: var(--dot-warn); animation: pulse 1s ease-in-out infinite; }
+.engine-pulling     #engine-dot { background: var(--dot-warn); animation: pulse 1s ease-in-out infinite; }
+.engine-ready       #engine-dot { background: var(--dot-ok); }
+.engine-failed      #engine-dot { background: var(--dot-bad); }
+.engine-starting #engine-text, .engine-pulling #engine-text, .engine-discovering #engine-text { color: #8a6d1f; }
+.engine-failed #engine-text { color: #a03a30; cursor: pointer; }
+@keyframes pulse { 50% { opacity: .35; } }
+
+#scan-progress { color: #8a6d1f; font-variant-numeric: tabular-nums; }
+#status-right { margin-left: auto; }
+#obj-count { font-variant-numeric: tabular-nums; }
+
+/* ─────────── 「请链接索引」提示框 ─────────── */
+#overlay {
+  position: fixed; inset: 0;
+  background: rgba(20, 24, 30, .30);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 100;
+}
+#dialog {
+  width: 460px;
+  background: #fff;
+  border-radius: 6px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .30);
+  padding: 22px 24px 18px;
+  user-select: none;
+}
+#dialog-icon { margin-bottom: 12px; }
+#dialog-title { font-size: 16px; font-weight: 600; margin-bottom: 10px; }
+#dialog-reason { font-size: 13px; color: #3a3f45; line-height: 1.55; margin-bottom: 10px; user-select: text; }
+.dialog-hint { font-size: 12px; color: var(--text-dim); line-height: 1.6; margin-bottom: 12px; }
+#dialog-detail {
+  font-size: 11px;
+  color: #87909a;
+  background: #f6f7f9;
+  border: 1px solid #e4e6ea;
+  border-radius: 4px;
+  padding: 8px 10px;
+  max-height: 110px;
+  overflow-y: auto;
+  margin-bottom: 14px;
+  font-family: Consolas, "Courier New", monospace;
+  word-break: break-all;
+  user-select: text;
+  white-space: pre-wrap;
+}
+#dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+#dialog-actions button {
+  min-width: 88px;
+  height: 30px;
+  border-radius: 3px;
+  border: 1px solid #c1c6cd;
+  background: #fdfdfd;
+  color: var(--text);
+  font-size: 12.5px;
+  cursor: pointer;
+  font-family: inherit;
+}
+#dialog-actions button:hover { background: #eef2f7; border-color: #aab2bd; }
+#dialog-actions button.primary { background: var(--accent); border-color: #25569c; color: #fff; }
+#dialog-actions button.primary:hover { background: #275fbb; }
+#dialog-actions button:disabled { opacity: .55; cursor: default; }
+
+.hidden { display: none !important; }

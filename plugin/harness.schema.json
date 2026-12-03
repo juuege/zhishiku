@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "plugin/harness.schema.json",
+  "title": "数安知识库 · Plugin Harness Pipeline Spec",
+  "description": "预埋（未建设）：定义 plugin/*.pipeline.json 的编排契约。本 schema 是唯一权威规范；主程序（src-tauri）尚未消费它，建成后由 plugin/runner（预留 rust 模块名 src-tauri/src/plugin_runner.rs）按本 schema 执行。设计约束：最小核心 + 全程静态可验证（spec 本身可被 schema 校验器 100% 验证，无需运行期探测）。",
+  "type": "object",
+  "required": ["id", "steps"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_.-]{2,63}$",
+      "description": "管道唯一 id。命名约定：<domain>.<action>，如 datasec.scan-ports、ctf.bench-pull。plugin/registry.json 以此索引。"
+    },
+    "meta": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "人读标题（UI 预留不展示，供 Agent 归纳）" },
+        "agent_notes": { "type": "string", "description": "给编排 Agent 的注意事项：副作用、幂等性、回滚手段" },
+        "requires": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "外部前置条件声明，如 ['tool:ctfpilot#solve']、['engine:ready']、['pwsh:7.4+']。runner 启动前逐项检查，未满足即拒跑（fail-fast 不猜）。"
+        }
+      }
+    },
+    "vars": {
+      "type": "object",
+      "additionalProperties": { "type": ["string", "number", "boolean"] },
+      "description": "管道级变量。引用语法 ${name}。内置变量（runner 注入，不可覆盖）：${root}=应用根目录、${plugin_dir}=plugin/、${tool_dir}=tool/、${engine_endpoint}=http://host:port/v1、${corpus_id}=当前数据档标识。"
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/definitions/step" },
+      "description": "顺序执行。步骤间数据流通 ${step_id.field} 语法：任何步骤捕获的输出可被后续步骤引用（如 ${scan.hosts_found}）。"
+    },
+    "emit": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "管道产物事件声明（执行成功后发 Tauri 事件 / 追加 logs/pipeline.log）。命名空间约定：pipeline.<id>.<event>。"
+    },
+    "on_fail": {
+      "default": "abort",
+      "enum": ["abort", "continue"],
+      "description": "abort=首错即停（默认，安全）；continue=记录错误继续（如批量探测）。"
+    }
+  },
+  "definitions": {
+    "step": {
+      "type": "object",
+      "required": ["id", "tool"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_-]{1,32}$",
+          "description": "步骤 id，全局唯一，是数据引用的键（${step_id.field}）。"
+        },
+        "tool": {
+          "type": "string",
+          "description": "工具引用。内置四类：'pwsh'（PowerShell 子进程）、'http'（HTTP 请求）、'corpus'（本地知识源解析，复用 corpus.rs）、'sandbox'（受沙箱约束的 pwsh 等价物）。外部注册类别用 'tool:' 前缀引用 tool/registry.json 中的工具，如 'tool:ctfpilot'。",
+          "examples": ["pwsh", "http", "corpus", "sandbox", "tool:ctfpilot", "tool:redrill"]
+        },
+        "if": {
+          "type": "string",
+          "description": "条件表达式，支持 ${var} 比较：'${scan.ok} == true'、'${rc1} == 0'。false 则跳过本步。这是构建分支的最小机制（刻意不用 if/else 全套控制流——那是代码不是配置）。"
+        },
+        "run": {
+          "type": "string",
+          "description": "pwsh/sandbox steps：命令体。固定旗标 -NoProfile -NonInteractive -ExecutionPolicy Bypass 前缀注入（不可关闭，防 profile 副作用）。"
+        },
+        "args": {
+          "type": "object",
+          "description": "tool:*/corpus steps：结构化入参。tool:ctfpilot 时直接是 ctfpilot 工具参数对象（严格匹配 tool/registry.json 中该工具的 input_schema）。"
+        },
+        "prompt": {
+          "type": "string",
+          "description": "corpus steps：检索指令文本，支持 ${} 引用。条目化规范复用 knowledge.config.json 的 lookup.system_prompt，可被 keys.system_prompt 覆盖。"
+        },
+        "method": {
+          "enum": ["GET", "POST", "PUT", "DELETE"],
+          "default": "GET",
+          "description": "http steps 专用。"
+        },
+        "url": {
+          "type": "string",
+          "description": "http steps 专用。相对 URL 以 ${engine_endpoint} 拼接。"
+        },
+        "body": {
+          "type": ["object", "string"],
+          "description": "http steps POST body。"
+        },
+        "capture": {
+          "type": "object",
+          "description": "输出捕获契约。{mode: 'json'|'last-line-json'|'text', expect: {…}}。expect 用 JSON Schema 断言返回，断言失败按 step 失败处理——这是 runner 数据流的核心：无类型猜测。"
+        },
+        "policy": { "$ref": "#/definitions/sandbox_policy" },
+        "timeout_sec": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400,
+          "default": 60,
+          "description": "超时即 SIGKILL 整个进程树（Job Object 机制，不是软超时）。"
+        },
+        "retry": {
+          "type": "object",
+          "properties": {
+            "times": { "type": "integer", "minimum": 0, "maximum": 5, "default": 0 },
+            "backoff_ms": { "type": "integer", "minimum": 0, "default": 500 }
+          },
+          "description": "仅对确定性错误重试（进程退出码、超时、HTTP 5xx）；capture.expect 校验失败不重跑（语义错误重试无意义）。"
+        }
+      }
+    },
+    "sandbox_policy": {
+      "type": "object",
+      "description": "沙箱分级。物理机制（机制级约束，非声明式纪律）：L1=Windows Job Object（内存/子进程/超时硬限）；L2=AppContainer 轻量容器（默认零 ACL、零网络，显式授予的目录与环回端口例外）。缺省 L1。",
+      "properties": {
+        "level": { "enum": ["L1", "L2"], "default": "L1" },
+        "net": {
+          "enum": ["deny", "loopback-only", "allow"],
+          "default": "loopback-only",
+          "description": "网络分级：deny=完全断网；loopback-only=127.0.0.1 可达（与索引服务通信的最小集）；allow=放行。"
+        },
+        "fs_read": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": ["${root}"],
+          "description": "只读 ACL（L2）；L1 下仅作审计记录。"
+        },
+        "fs_write": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": ["${root}/logs"],
+          "description": "可写 ACL。最小权限原则：默认只能写日志目录。"
+        },
+        "env_pass": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": ["PATH"],
+          "description": "透传环境变量白名单。其余（含含密量变量）默认剥离。"
+        },
+        "max_memory_mb": { "type": "integer", "default": 512 },
+        "no_child_processes": { "type": "boolean", "default": true, "description": "Job Object 的 JOB_OBJECT_UILIMIT_CHILD_PROCESS——物理阻断进程再生（防 pwsh 内递归提权/逃逸）。" }
+      }
+    }
+  }
+}

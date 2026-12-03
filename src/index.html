@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>数安知识库</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- ═══ 顶部工具栏（Everything 式：仅搜索一行，无菜单栏）═══ -->
+  <div id="toolbar">
+    <div id="searchbox" title="输入即过滤已有知识；回车对本地知识源发起深度检索并收录条目">
+      <svg id="search-icon" viewBox="0 0 16 16" width="14" height="14">
+        <circle cx="6.5" cy="6.5" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <line x1="10.5" y1="10.5" x2="15" y2="15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+      <input id="search" type="text" placeholder="搜索知识" autocomplete="off" spellcheck="false" />
+      <div id="search-spinner" class="hidden"></div>
+      <div id="search-clear" class="hidden" title="清除">
+        <svg viewBox="0 0 10 10" width="9" height="9">
+          <line x1="1" y1="1" x2="9" y2="9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          <line x1="9" y1="1" x2="1" y2="9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+      </div>
+    </div>
+    <div id="match-count" title="匹配 / 总对象">0 / 0</div>
+  </div>
+
+  <!-- ═══ 结果列表（名称 | 修改时间 | 大小 | 类型）═══ -->
+  <div id="list-area">
+    <div id="list-header">
+      <div class="col col-name sortable" data-key="name">
+        <span class="sort-arrow"></span><span>名称</span>
+      </div>
+      <div class="col col-mtime sortable" data-key="mtime">
+        <span class="sort-arrow"></span><span>修改时间</span>
+      </div>
+      <div class="col col-size sortable" data-key="size">
+        <span class="sort-arrow"></span><span>大小</span>
+      </div>
+      <div class="col col-type sortable" data-key="type">
+        <span class="sort-arrow"></span><span>类型</span>
+      </div>
+    </div>
+    <div id="list-body" tabindex="0"></div>
+  </div>
+
+  <!-- ═══ 底部状态栏（引擎索引状态 + 对象计数）═══ -->
+  <div id="statusbar">
+    <div id="engine-status" class="engine-discovering">
+      <span id="engine-dot"></span><span id="engine-text">链接索引…</span>
+    </div>
+    <div id="scan-progress" class="hidden">搜索中：已检索 <span id="scan-count">0</span> 个对象…</div>
+    <div id="status-right"><span id="obj-count">0 个对象</span></div>
+  </div>
+
+  <!-- ═══ 「请链接索引」提示框（部署失败时弹出）═══ -->
+  <div id="overlay" class="hidden">
+    <div id="dialog" role="alertdialog" aria-labelledby="dialog-title">
+      <div id="dialog-icon">
+        <svg viewBox="0 0 32 32" width="30" height="30">
+          <path d="M16 3 L30 28 L2 28 Z" fill="#E8A33D"/>
+          <rect x="14.6" y="11" width="2.8" height="9" rx="1.2" fill="#fff"/>
+          <circle cx="16" cy="24" r="1.7" fill="#fff"/>
+        </svg>
+      </div>
+      <div id="dialog-title">请链接索引</div>
+      <div id="dialog-body">
+        <div id="dialog-reason">本地索引服务部署失败。</div>
+        <div class="dialog-hint">
+          请检查 <b>knowledge.config.json</b> 中索引服务的路径与端口配置
+          （配置文件内有逐项说明），修正后点击「重试部署」。
+        </div>
+        <div id="dialog-detail" class="collapsible">无详细错误</div>
+      </div>
+      <div id="dialog-actions">
+        <button id="btn-retry" class="primary">重试部署</button>
+        <button id="btn-open-config">打开配置文件</button>
+        <button id="btn-close-dialog">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,367 @@
+{
+  "_readme_for_agents": "dsh-ctfpilot「工具管理」标签页（CTF 工具管理面板，六标签 workbench 之一）的全部 14 项系统工具。字段与上游 TOOLS 常量一一对应（kind=mirror 通过包管理器装；kind=mcp 走 MCP Manager 配置）。每个条目的 usage 是给 Agent 的操作手册：何时用、怎么探活、怎么装、典型调用范式。快照自 dsh-ctfpilot@0.4.11（本机 ~/.dsh 实例；toolsStatusRow 14 项并行探针，host-python 探测走 resolvePython 五层候选链）。结构契约见 ../tool.schema.json。",
+  "origin": {
+    "source": "dsh-ctfpilot@0.4.11 工具管理面板 TOOLS 注册常量",
+    "repository": "https://github.com/juuege/ctf-agent（ctfpilot/dsh-plugin）",
+    "snapshot_date": "2026-12-02",
+    "ui_role": "六标签工作台（start / solving / tools / knowledge / library-refinery / system-evolution）中的 tools 标签：健康快检 + 单装/更/卸 + 一键全装（install-all 把全部缺装工具合并成一个新对话交 agent 串行安装）"
+  },
+  "tools": [
+    {
+      "kind": "system_tool",
+      "id": "cpython3",
+      "name": "Python 3.10+（解题引擎运行时）",
+      "package": {
+        "via": "winget",
+        "winget_id": "Python.Python.3.12",
+        "probe": "python -c \"import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)\"",
+        "probe_via": "host-python",
+        "paths": [
+          "~/AppData/Local/Programs/Python/Python313/python.exe",
+          "~/AppData/Local/Programs/Python/Python312/python.exe",
+          "~/AppData/Local/Programs/Python/Python311/python.exe",
+          "~/AppData/Local/Programs/Python/Python310/python.exe",
+          "~/.local/share/TeleAgent/runtimes/python/python.exe"
+        ],
+        "install": "choco install python312 -y",
+        "update": "choco upgrade python312 -y",
+        "uninstall": "choco uninstall python312 -y"
+      },
+      "usage": {
+        "summary": "CTFPilot 引擎本体与全部 pip 类工具的运行时依赖。引擎目录无 python 一切命令全灭——工具管理里最优先补的缺口。上游探测不走 pwsh 裸命令（PATH 只有 Microsoft Store 桩时每次探测要等桩退出最坏 15s），改走 host 侧 resolvePython 候选链（进程内正缓存 + 15s 负缓存 + 五层候选）。paths 的 ~/ 前缀按用户主目录展开，跨机可移植。",
+        "invocations": [
+          { "args": { "command": "python --version" }, "note": "版本探测", "expect": "Python 3.10+ 即可用" }
+        ],
+        "errors": [
+          { "signal": "probe 长时间无响应", "meaning": "PATH 上只有 Microsoft Store 桩", "action": "安装真实 python 或显式传绝对路径" }
+        ]
+      }
+    },
+    {
+      "kind": "system_tool",
+      "id": "nmap",
+      "name": "nmap（端口扫描，Kali 式镜像）",
+      "package": {
+        "via": "choco",
+        "winget_id": "Insecure.Nmap",
+        "probe": "where.exe nmap",
+        "paths": [
+          "C:\\Program Files (x86)\\Nmap\\nmap.exe",
+          "C:\\Program Files\\Nmap\\nmap.exe",
+          "C:\\ProgramData\\chocolatey\\bin\\nmap.exe"
+        ],
+        "install": "choco install nmap -y",
+        "update": "choco upgrade nmap -y",
+        "uninstall": "choco uninstall nmap -y"
+      },
+      "usage": {
+        "summary": "端口/服务探测主力。CTF web/pwn 打点第一步；数据安全场景用于暴露面盘点与失陷主机横向端口矩阵确认。",
+        "invocations": [
+          { "args": { "command": "nmap -sV -T4 -p- <目标>" }, "note": "全端口 + 服务版本探测（比赛标准节奏）", "expect": "开放端口与服务指纹清单" },
+          { "args": { "command": "nmap -sU --top-ports 50 <目标>" }, "note": "UDP top50（内网横向场景）", "expect": "UDP 暴露面" },
+          { "args": { "command": "nmap --script vuln <目标>" }, "note": "NSE 漏洞脚本扫描", "expect": "已知组件漏洞面（需人工复核消误报）" }
+        ],
+        "notes": ["只对授权比赛/自建靶场使用；扫描前确认授权书面范围。"]
+      }
+    },
+    {
+      "kind": "system_tool",
+      "id": "tshark",
+      "name": "tshark（pcap 流量分析，Wireshark CLI）",
+      "package": {
+        "via": "choco",
+        "winget_id": "WiresharkFoundation.Wireshark",
+        "probe": "where.exe tshark",
+        "paths": [
+          "C:\\Program Files\\Wireshark\\tshark.exe",
+          "C:\\Program Files (x86)\\Wireshark\\tshark.exe",
+          "C:\\ProgramData\\chocolatey\\bin\\tshark.exe"
+        ],
+        "install": "choco install wireshark -y",
+        "update": "choco upgrade wireshark -y",
+        "uninstall": "choco uninstall wireshark -y"
+      },
+      "usage": {
+        "summary": "pcap 取证主力（与 GUI 的 Wireshark 同源 CLI）。协议分析、流提取、异常行为定位；数据安全场景用于数据泄露链路复盘与恶意外联流量取证。",
+        "invocations": [
+          { "args": { "command": "tshark -r dump.pcap -q -z conv,tcp" }, "note": "TCP 会话矩阵→锁定可疑流", "expect": "会话两端与字节数排行" },
+          { "args": { "command": "tshark -r dump.pcap -Y \"http.request\" -T fields -e http.host -e http.uri" }, "note": "提取全部 HTTP 请求行", "expect": "域名 × 路径清单（外联画像）" },
+          { "args": { "command": "tshark -r dump.pcap -q -z follow,tcp,ascii,<流号>" }, "note": "跟踪单条 TCP 流内容", "expect": "明文协议交互全文" }
+        ],
+        "notes": ["工控/自定义协议先用 -d 解码表猜测，再配合 Io 字段精确裁剪，避免在 GUI 里反复手点。"]
+      }
+    },
+    {
+      "kind": "system_tool",
+      "id": "scapy",
+      "name": "scapy（数据包构造与解析）",
+      "package": {
+        "via": "pip",
+        "winget_id": "",
+        "probe": "python -c \"import scapy\"",
+        "paths": [],
+        "install": "python -m pip install scapy",
+        "update": "python -m pip install --upgrade scapy",
+        "uninstall": "python -m pip uninstall scapy -y"
+      },
+      "usage": {
+        "summary": "Python 库：任意报文级的构造/发送/嗅探。tshark 定位问题后，scapy 做验证性构造（畸形包、协议栈边界测试）；数据安全场景做 DLP 探测规则的无害验证样本。",
+        "invocations": [
+          { "args": { "command": "python -c \"from scapy.all import *; p=IP(dst='127.0.0.1')/TCP(dport=80,flags='S'); print(p.summary())\"" }, "note": "构造 SYN 探测包（发前确认授权目标）", "expect": "包摘要输出" },
+          { "args": { "command": "python -c \"from scapy.all import *; sniff(count=10, prn=lambda x: x.summary())\"" }, "note": "本机抓 10 包验证链路", "expect": "实时摘要流" }
+        ],
+        "notes": ["构造类操作一律先在回环/自建靶段验证；pcap 解析用 rdpcap 后按层切片，比全局过滤快。"]
+      }
+    },
+    {
+      "kind": "system_tool",
+      "id": "sqlmap",
+      "name": "sqlmap（SQL 注入）",
+      "package": {
+        "via": "choco",
+        "winget_id": "",
+        "probe": "where.exe sqlmap.py",
+        "paths": [
+          "C:\\ProgramData\\chocolatey\\lib\\sqlmap\\tools\\sqlmap\\sqlmap.py",
+          "C:\\sqlmap\\sqlmap.py"
+        ],
+        "install": "choco install sqlmap -y",
+        "update": "choco upgrade sqlmap -y",
+        "uninstall": "choco uninstall sqlmap -y"
+      },
+      "usage": {
+        "summary": "自动化 SQL 注入验证与利用。web 题注入点确认后的提效器；数据安全场景用于自建系统的注入面回归验证（白盒配 Kali 口径）。授权测试专用。",
+        "invocations": [
+          { "args": { "command": "python sqlmap.py -u \"<url>?id=1\" --batch --level 3" }, "note": "标准探测（batch 免交互）", "expect": "可注入参数与注入类型报告" },
+          { "args": { "command": "python sqlmap.py -r request.txt --dbs --batch" }, "note": "从 burp 导出的完整请求文件打目标", "expect": "库名清单" },
+          { "args": { "command": "python sqlmap.py -u <url> --os-shell --batch --technique=BEU" }, "note": "拿 shell（最后手段，目标授权范围内）", "expect": "os-shell 交互通道" }
+        ],
+        "notes": ["--flush-session 复测去缓存干扰；--risk=3 以上只在自建靶场用。"]
+      }
+    },
+    {
+      "kind": "system_tool",
+      "id": "dirsearch",
+      "name": "dirsearch（Web 目录爆破）",
+      "package": {
+        "via": "pip",
+        "winget_id": "",
+        "probe": "python -c \"import dirsearch\"",
+        "paths": [],
+        "install": "python -m pip install dirsearch",
+        "update": "python -m pip install --upgrade dirsearch",
+        "uninstall": "python -m pip uninstall dirsearch -y"
+      },
+      "usage": {
+        "summary": "Web 目录与敏感路径发现。web 题找后台/备份/.git；数据安全场景做暴露面收敛验证（本系统不应存在的路径是否 200）。",
+        "invocations": [
+          { "args": { "command": "python -m dirsearch -u <url> -e php,asp,jsp,html,zip,git -t 20" }, "note": "常规扩展名字典；自建靶场调高 -t", "expect": "200/301 路径清单" },
+          { "args": { "command": "python -m dirsearch -u <url> -w custom.txt --exclude-status=404,403" }, "note": "自定义字典（比赛常见：backup|swp|tar.gz）", "expect": "命中列表" }
+        ],
+        "notes": ["递归 -r 慎开（乘法级请求量）；对生产系统仅低速率白名单字典。"]
+      }
+    },
+    {
+      "kind": "system_tool",
+      "id": "john",
+      "name": "John the Ripper（口令破解）",
+      "package": {
+        "via": "choco",
+        "winget_id": "",
+        "probe": "where.exe john",
+        "paths": [
+          "C:\\john\\run\\john.exe",
+          "C:\\john-the-ripper\\run\\john.exe",
+          "C:\\Program Files\\John the Ripper\\run\\john.exe",
+          "C:\\ProgramData\\chocolatey\\bin\\john.exe"
+        ],
+        "install": "choco install john -y",
+        "update": "choco upgrade john -y",
+        "uninstall": "choco uninstall john -y"
+      },
+      "usage": {
+        "summary": "CPU 口令哈希破解（格式覆盖最全）。CTF：shadow/zip/rar/pfx/密钥口令；数据安全场景：泄露样本哈希的弱口令检测（合规审计口径）。",
+        "invocations": [
+          { "args": { "command": "john --wordlist=rockyou.txt hash.txt --format=NT" }, "note": "字典模式 + 指定格式", "expect": "可恢复明文清单" },
+          { "args": { "command": "john --show hash.txt" }, "note": "复看已破解结果（破解状态在 pot 文件持久）", "expect": "进度与战果" },
+          { "args": { "command": "zip2john protected.zip > zip.hash && john zip.hash --wordlist=rockyou.txt" }, "note": "zip 归档口令的标准两段式", "expect": "归档口令" }
+        ],
+        "notes": ["审计字典仅用于自有/授权数据；rockyou 级字典对复杂指标口令无效，改 hashcat GPU。"]
+      }
+    },
+    {
+      "kind": "system_tool",
+      "id": "hashcat",
+      "name": "hashcat（GPU 口令破解）",
+      "package": {
+        "via": "choco",
+        "winget_id": "",
+        "probe": "where.exe hashcat",
+        "paths": [
+          "C:\\Program Files\\hashcat\\hashcat.exe",
+          "C:\\Program Files\\hashcat\\hashcat64.exe",
+          "C:\\Program Files (x86)\\hashcat\\hashcat.exe",
+          "C:\\Program Files (x86)\\hashcat\\hashcat64.exe",
+          "C:\\ProgramData\\chocolatey\\bin\\hashcat.exe"
+        ],
+        "install": "choco install hashcat -y",
+        "update": "choco upgrade hashcat -y",
+        "uninstall": "choco uninstall hashcat -y"
+      },
+      "usage": {
+        "summary": "GPU 加速哈希恢复。john 破不动的大字典/规则时上 hashcat；数据安全场景：Windows 凭据转储样本（-m 1000 NTLM）的弱口令批量检测、无线握手（-m 22000）自查。",
+        "invocations": [
+          { "args": { "command": "hashcat -m 1000 ntlm.txt dict.txt -r rules/best64.rule --show" }, "note": "NTLM + best64 规则（先 --show 复用已有进度）", "expect": "命中哈希:明文行" },
+          { "args": { "command": "hashcat -m 22000 hand.pmkid dict.txt --potfile-disable -w 3" }, "note": "WPA-PBKDF2 全速档", "expect": "无线口令或耗尽无解" },
+          { "args": { "command": "hashcat -I && hashcat -b -m 0" }, "note": "设备枚举 + 基准测试（装完先跑这个确认 GPU 链路）", "expect": "设备表与算力基线" }
+        ],
+        "notes": ["Windows 无 NVIDIA 驱动时用 --force 会静默走伪 GPU 慢路径，宁可换 john；restore/sessions 用于断点续跑。"]
+      }
+    },
+    {
+      "kind": "system_tool",
+      "id": "binwalk",
+      "name": "binwalk（固件/镜像提取）",
+      "package": {
+        "via": "choco",
+        "winget_id": "",
+        "probe": "where.exe binwalk",
+        "alt": "python -c \"import binwalk\"",
+        "paths": ["C:\\ProgramData\\chocolatey\\bin\\binwalk.exe"],
+        "install": "choco install binwalk -y",
+        "update": "choco upgrade binwalk -y",
+        "uninstall": "choco uninstall binwalk -y"
+      },
+      "usage": {
+        "summary": "嵌入文件识别与自动提取。misc/forensics 题：固件、多层数据包嵌套、隐写预处理；数据安全场景：二进制样本的熵段分析定位加密/压缩负载区。",
+        "invocations": [
+          { "args": { "command": "binwalk image.bin" }, "note": "签名扫描（先看后提）", "expect": "嵌入偏移+类型清单" },
+          { "args": { "command": "binwalk -e image.bin --run-as=root 2> $null; Get-ChildItem _image.bin.extracted -Recurse | Select-Object -First 30" }, "note": "自动递归提取（Windows 下先手工确认 zip/7z 命令存在）", "expect": "分层提取树" },
+          { "args": { "command": "binwalk --entropy image.bin --plot=no" }, "note": "熵分析定位加密区", "expect": "分段熵值（高熵段=压缩/加密嫌疑）" }
+        ],
+        "notes": ["Windows 端 -e 依赖外部解压器；失败时对着签名表手工 dd/脚本切，比装环境快。"]
+      }
+    },
+    {
+      "kind": "system_tool",
+      "id": "exiftool",
+      "name": "exiftool（文件元数据取证）",
+      "package": {
+        "via": "choco",
+        "winget_id": "OliverBetz.ExifTool",
+        "probe": "where.exe exiftool",
+        "paths": [
+          "C:\\Program Files\\ExifTool\\exiftool.exe",
+          "C:\\ProgramData\\chocolatey\\bin\\exiftool.exe"
+        ],
+        "install": "choco install exiftool -y",
+        "update": "choco upgrade exiftool -y",
+        "uninstall": "choco uninstall exiftool -y"
+      },
+      "usage": {
+        "summary": "元数据读写与隐写侦察。CTF：第一眼枚举文件全息字段（GPS/作者/软件链/注释段）；数据安全场景：情报泄露面自查（对外交付物是否残留内部坐标、设备编号、修订历史）。",
+        "invocations": [
+          { "args": { "command": "exiftool -a -u -g1 suspect.jpg" }, "note": "全字段+未知标签+分组（取证标准姿势）", "expect": "完整元数据组" },
+          { "args": { "command": "exiftool -Comment -Artist -DocumentID *.pdf" }, "note": "定向查外发 PDF 修订残留", "expect": "可裁字段清单（配合 -overwrite_original 清理）" },
+          { "args": { "command": "exiftool -ee -b video.mp4 | Select-String -Pattern 'GPS'" }, "note": "视频容器内嵌元数据抽提", "expect": "嵌段元数据面" }
+        ]
+      }
+    },
+    {
+      "kind": "system_tool",
+      "id": "volatility3",
+      "name": "volatility3（内存取证）",
+      "package": {
+        "via": "pip",
+        "winget_id": "",
+        "probe": "python -c \"import volatility3\"",
+        "paths": [],
+        "install": "python -m pip install volatility3",
+        "update": "python -m pip install --upgrade volatility3",
+        "uninstall": "python -m pip uninstall volatility3 -y"
+      },
+      "usage": {
+        "summary": "内存镜像取证框架。forensics 题主力（进程/网络/注入/凭据提取）；数据安全场景：应急响应中的内存驻留检测、无文件攻击证据固定。",
+        "invocations": [
+          { "args": { "command": "python -m volatility3 -f mem.raw windows.pslist.PsList" }, "note": "进程列表起手式", "expect": "进程谱系" },
+          { "args": { "command": "python -m volatility3 -f mem.raw windows.cmdline.CmdLine" }, "note": "全进程命令行（定位异常启动参数）", "expect": "完整启动命令矩阵" },
+          { "args": { "command": "python -m volatility3 -f mem.raw windows.malfind.Malfind" }, "note": "注入检测（无文件驻留标准位）", "expect": "VAD 保护异常区（配合 procdump 提样本）" },
+          { "args": { "command": "python -m volatility3 -f mem.raw windows.hashdump.Hashdump" }, "note": "凭据哈希转储（需镜像权限）", "expect": "SAM 哈希行" }
+        ],
+        "notes": ["Windows 11 新版本内核符号未内置时用 symbols 目录手动放 PDB；symbol 下载失败是最常见假故障。"]
+      }
+    },
+    {
+      "kind": "system_tool",
+      "id": "pwntools",
+      "name": "pwntools（二进制利用）",
+      "package": {
+        "via": "pip",
+        "winget_id": "",
+        "probe": "python -c \"import pwn\"",
+        "paths": [],
+        "install": "python -m pip install pwntools",
+        "update": "python -m pip install --upgrade pwntools",
+        "uninstall": "python -m pip uninstall pwntools -y"
+      },
+      "usage": {
+        "summary": "CTF pwn 套件：交互编排、ROP 链构造、格式化字符串、ELF 解析。exploit 脚本的胶水层。",
+        "invocations": [
+          { "args": { "command": "python -c \"from pwn import *; e=ELF('./vuln'); print(e.checksec())\"" }, "note": "checksec 起手式", "expect": "RELRO/Canary/NX/PIE 状态" },
+          { "args": { "command": "python -c \"from pwn import *; r=remote('127.0.0.1',9999); r.sendline(cyclic(200)); r.wait(); print(corefile.fault_addr)\"" }, "note": "cyclic 定溢出偏移（本地进程优先）", "expect": "fault_addr → 偏移计算" },
+          { "args": { "command": "python solve.py LOCAL GDB" }, "note": "脚本内 context 与参数化调试", "expect": "exploit 走通（本地→远程两段确认）" }
+        ],
+        "notes": ["Windows 端本地进程级功能（gdb/cyclic corefile）受限，靶机以 remote() 对接远程或 WSL/Linux 容器；纯协议侧（send/recv/ROP pack）Windows 完整可用。"]
+      }
+    },
+    {
+      "kind": "system_tool",
+      "id": "radare2",
+      "name": "radare2（逆向工程 CLI）",
+      "package": {
+        "via": "choco",
+        "winget_id": "",
+        "probe": "where.exe radare2",
+        "paths": [
+          "C:\\ProgramData\\chocolatey\\bin\\radare2.exe",
+          "C:\\radare2\\bin\\radare2.exe"
+        ],
+        "install": "choco install radare2 -y",
+        "update": "choco upgrade radare2 -y",
+        "uninstall": "choco uninstall radare2 -y"
+      },
+      "usage": {
+        "summary": "脚本化逆向分析（IDA 的 CLI 替身，可被 Agent 编排）。reverse 题快速看函数图/字符串/交叉引用；数据安全场景：样本家族快速归类与 IOC 抽取。",
+        "invocations": [
+          { "args": { "command": "r2 -q -c 'aaa; afl' binary.exe" }, "note": "批模式全分析后列函数", "expect": "函数清单（配合符号/大小定位入口）" },
+          { "args": { "command": "r2 -q -c 'izz~http' binary.exe" }, "note": "字符串搜索（IOCs / 硬编码 C2）", "expect": "命中字符串+偏移" },
+          { "args": { "command": "r2 -q -c 'aaa; s sym.main; pdf' binary.exe" }, "note": "定位并反汇编 main", "expect": "函数反汇编窗口" }
+        ],
+        "notes": ["r2pipe（python -m r2pipe）可与 Agent 编排串联：r2 出结论→上层会话裁决→动态验证脚本，即 plugin/examples/03 的 tool: 链式用法雏形。"]
+      }
+    },
+    {
+      "kind": "system_tool",
+      "id": "protocol-mcp",
+      "name": "ProtocolMCP（协议安全 MCP 服务）",
+      "package": {
+        "via": "mcp",
+        "winget_id": "",
+        "probe": "",
+        "paths": [],
+        "install": "# 在 MCP Manager 页面添加 protocol-mcp 服务器。",
+        "update": "# 在 MCP Manager 页面重配 protocol-mcp。",
+        "uninstall": "# 在 MCP Manager 页面移除 protocol-mcp。"
+      },
+      "usage": {
+        "summary": "MCP 类工具：协议解析/构造能力以 Model Context Protocol 服务形式接入 DSH。安装路径不走包管理器——在宿主 DSH 的 MCP Manager 页面添加 servers 配置后由会话模型直接调用。",
+        "invocations": [
+          { "args": { "note": "无需命令行调用——MCP 工具由会话侧自动发现并调度" }, "expect": "工具清单出现在会话的 tools 列表" }
+        ],
+        "errors": [
+          { "signal": "工具管理面板显示「未安装」但功能可用", "meaning": "MCP 类工具的安装态与包管理器探测天然解耦（面板按 MCP Manager 配置归属显示）" , "action": "以 MCP Manager 的服务器连接状态为准，忽略包级 probe" }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tool/tool.schema.json",
+  "title": "数安知识库 · Tool Registry Entry Spec",
+  "description": "预埋（未建设）：tool/ 目录中每个工具描述文件的契约。设计取向：与 OpenAI Function Calling / Anthropic tool use 的参数结构完全同构——每个 entry 的 input_schema 可零转换填入 corpus.rs 已预留的 LookupRequest.tools 字段；plugin/harness 的 tool:<name> 步骤同样按此调度。也就是说本注册表同时是两层消费（会话解析端 / 编排）的单一事实源。",
+  "type": "object",
+  "required": ["kind", "id", "name", "description", "input_schema"],
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "enum": ["model_tool", "system_tool"],
+      "description": "model_tool=DSH/Agent 会话内可调用的工具（结构化 JSON 参数 → JSON 返回；称谓沿用上游）；system_tool=本机命令行工具（工具管理面板的健康检查/安装对象）。"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_.-]{1,63}$",
+      "description": "全局唯一 id。plugin 引用语法：tool:<id>。"
+    },
+    "name": {
+      "type": "string",
+      "description": "显示名（含中文用途概要）。"
+    },
+    "origin": {
+      "type": "object",
+      "description": "工具的来源出处（可追溯性），二开 Agent 升级时的对齐基准。",
+      "properties": {
+        "source": { "type": "string", "description": "来源说明，如 dsh-ctfpilot@0.4.11 的会话侧注册工具（model_tool）" },
+        "repository": { "type": "string", "description": "上游仓库" },
+        "snapshot_date": { "type": "string", "format": "date" }
+      }
+    },
+    "description": {
+      "type": "string",
+      "description": "工具用途完整描述（会话解析端可见的第一说明面）。model_tool 条目从 dsh-ctfpilot 注册代码原样搬运，不做二次转写——保持与真实运行时语义零漂移（镜像约定见 tool/README.md）。"
+    },
+    "input_schema": {
+      "type": "object",
+      "description": "JSON Schema（OpenAI function.parameters 同构）。model_tool：来自注册代码 parameters 字段；system_tool：空 object。"
+    },
+    "output_schema": {
+      "type": "object",
+      "description": "返回值 JSON Schema。"
+    },
+    "usage": {
+      "type": "object",
+      "description": "详细使用说明（Agent 的操作手册）。",
+      "properties": {
+        "summary": { "type": "string" },
+        "invocations": {
+          "type": "array",
+          "description": "典型调用样例（args + 语义注释 + 预期返回要点）。",
+          "items": {
+            "type": "object",
+            "properties": {
+              "args": { "type": "object" },
+              "note": { "type": "string" },
+              "expect": { "type": "string" }
+            }
+          }
+        },
+        "errors": {
+          "type": "array",
+          "description": "错误语义表：错误样态 → 含义 → 处置。工具的领域错误（拒绝/未命中）与基础设施错误（rc!=0 无标准输出）必须区分——上游实现即按此二分。",
+          "items": {
+            "type": "object",
+            "properties": {
+              "signal": { "type": "string" },
+              "meaning": { "type": "string" },
+              "action": { "type": "string" }
+            }
+          }
+        },
+        "notes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "package": {
+      "type": "object",
+      "description": "system_tool 专属：包管理与探测契约（工具管理面板同款字段）。",
+      "properties": {
+        "via": { "type": "string", "description": "choco | winget | pip | mcp" },
+        "winget_id": { "type": "string" },
+        "probe": { "type": "string", "description": "健康检查命令（幂等探针）" },
+        "paths": { "type": "array", "items": { "type": "string" }, "description": "常见安装绝对路径候选" },
+        "install": { "type": "string" },
+        "update": { "type": "string" },
+        "uninstall": { "type": "string" }
+      }
+    }
+  }
+}

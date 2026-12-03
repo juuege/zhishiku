@@ -1,0 +1,45 @@
+{
+  "id": "example.pwsh-probe",
+  "meta": {
+    "title": "磁盘与对象水位探测",
+    "agent_notes": "只读探测，幂等，可随时重跑。产物走 capture.json 断言，失败=磁盘满或权限异常，无需人工介入。",
+    "requires": ["pwsh:5.1+"]
+  },
+  "vars": {
+    "card_ext": ".md"
+  },
+  "steps": [
+    {
+      "id": "disk_free",
+      "tool": "pwsh",
+      "run": "$d=Get-PSDrive C; [pscustomobject]@{free_gb=[math]::Round($d.Free/1GB,2); root='${root}'} | ConvertTo-Json -Compress",
+      "capture": { "mode": "last-line-json", "expect": { "type": "object", "required": ["free_gb"] } },
+      "timeout_sec": 20,
+      "policy": {
+        "level": "L1",
+        "net": "deny",
+        "fs_read": ["${root}"],
+        "fs_write": ["${root}/logs"],
+        "env_pass": ["PATH", "SystemRoot"],
+        "max_memory_mb": 256,
+        "no_child_processes": false
+      }
+    },
+    {
+      "id": "card_count",
+      "tool": "pwsh",
+      "run": "@{count=(Get-ChildItem -LiteralPath '${root}/知识卡片' -Filter '*${card_ext}' -ErrorAction SilentlyContinue | Measure-Object).Count} | ConvertTo-Json -Compress",
+      "capture": { "mode": "last-line-json", "expect": { "type": "object", "required": ["count"] } },
+      "timeout_sec": 20
+    },
+    {
+      "id": "warn_if_full",
+      "tool": "pwsh",
+      "if": "${disk_free.free_gb} < 2",
+      "run": "Add-Content -LiteralPath '${root}/logs/pipeline.log' -Value ('[warn] disk low: ' + '${disk_free.free_gb}' + 'GB free at ' + (Get-Date -Format o))",
+      "timeout_sec": 10
+    }
+  ],
+  "on_fail": "abort",
+  "emit": ["pipeline.example.pwsh-probe.done"]
+}

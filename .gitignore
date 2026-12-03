@@ -1,0 +1,17 @@
+# 构建产物
+src-tauri/target/
+C:/Rust/target/
+src-tauri/gen/schemas/
+
+# 运行期产生的卡片与日志（根目录锚定 exe 所在处）
+知识卡片/*.md
+logs/
+
+# 便携交付面的本地副本（重建时由 build.ps1 重新同步）
+数安知识库.exe
+WebView2Loader.dll
+
+# 环境缓存
+*.log
+.DS_Store
+Thumbs.db

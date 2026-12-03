@@ -1,0 +1,54 @@
+{
+  "kind": "model_tool",
+  "id": "propose_submit",
+  "name": "propose_submit（人类确认卡提交门）",
+  "origin": {
+    "source": "dsh-ctfpilot@0.4.11 会话注册工具 lib/index.js",
+    "repository": "https://github.com/juuege/ctf-agent（ctfpilot/dsh-plugin）",
+    "snapshot_date": "2026-12-02"
+  },
+  "description": "Submit one confirmed flag to CTFPilot for human-verified accounting. Call this when you hold a flag the user should confirm before it is recorded into the engine ledger. After the call, a confirmation card appears below your answer; the user confirms there before anything is recorded. Do NOT print the flag again in prose afterwards — the card carries it. Parameters: flag (the flag string, required), title (short card heading), brief (one-line description of what was solved), category (one of crypto/web/reverse/misc/forensics/pwn/osint), challenge (challenge name/path for the ledger row).",
+  "input_schema": {
+    "type": "object",
+    "required": ["flag", "title", "brief", "category"],
+    "additionalProperties": false,
+    "properties": {
+      "flag": { "type": "string", "description": "The flag string to submit." },
+      "title": { "type": "string", "description": "Short card heading (e.g. \"Crypto Easy\")." },
+      "brief": { "type": "string", "description": "One-line description of what was solved." },
+      "category": { "type": "string", "description": "Category: crypto|web|reverse|misc|forensics|pwn|osint." },
+      "challenge": { "type": "string", "description": "Challenge name or path, used for the ledger row." }
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "action": { "type": "string" },
+      "title": { "type": "string" },
+      "invitation": { "type": "string" }
+    }
+  },
+  "usage": {
+    "summary": "flag 入账的人类闸门：会话侧提交 → 答案下方出确认卡 → 用户点卡确认 → 才写入引擎台账（经 /ctf-record-win 命令折叠）。零自动入账。",
+    "invocations": [
+      {
+        "args": { "flag": "flag{h0ney_p0t_l0g4llife}", "title": "Misc Medium", "brief": "蜜罐日志源 IP 归因链", "category": "misc", "challenge": "jksn-misc-4" },
+        "note": "唯一正确用法：持有旗后提交供人确认；调用后不要再在正文重复 flag",
+        "expect": "卡片出现在答案下方；返回 action=submit + invitation；真正入账由用户在卡上确认触发"
+      }
+    ],
+    "errors": [
+      {
+        "signal": "required 参数缺失（flag/title/brief/category）",
+        "meaning": "四必填字段不齐",
+        "action": "补齐重发；challenge 可选"
+      }
+    ],
+    "notes": [
+      "确认卡之前的所有 tool 调用都不会写台账——机制上不存在静默入账路径。",
+      "卡片折叠协议：tool/call + tool/result 事件折出待确认提案，command/run(ctf-record-win) 折出已确认台账；重复 flag 幂等去重。",
+      "UI 卡片承担展示（title/brief/flag），prose 里再贴 flag 属于违规冗余。"
+    ]
+  }
+}

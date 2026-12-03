@@ -1,0 +1,52 @@
+{
+  "id": "example.tool-chain",
+  "meta": {
+    "title": "http → corpus → tool:ctfpilot 三步数据流",
+    "agent_notes": "演示工具链编排的完整闭环：先确认索引服务健康，再由解析环节按知识库缺口决策检索词，最后把检索词交给 dsh-ctfpilot 的 recall 工具落地（tool/registry.json 注册条目）。三步全部静态可校验：corpus 步骤的 expect 断言产出结构固定，tool 步骤 args 逐字段核对 ctfpilot 的 input_schema。",
+    "requires": ["engine:ready", "tool:ctfpilot"]
+  },
+  "steps": [
+    {
+      "id": "engine_selfcheck",
+      "tool": "http",
+      "method": "GET",
+      "url": "${engine_endpoint}/models",
+      "capture": {
+        "mode": "json",
+        "expect": { "type": "object", "required": ["data"] }
+      },
+      "timeout_sec": 10
+    },
+    {
+      "id": "gap_decision",
+      "tool": "corpus",
+      "if": "${engine_selfcheck.data} != null",
+      "prompt": "你是数据安全知识库的检索规划器。当前知识源状态：${engine_selfcheck}。知识卡片目录最近的话题覆盖见变量 cards_recent。输出 JSON：{\"category\": \"crypto|web|reverse|misc|forensics|pwn|osint 之一\", \"query\": \"3~6 个冒号无分隔的信号关键词串\", \"reason\": \"一句话\"}。只输出 JSON，不要多余文本。",
+      "capture": {
+        "mode": "json",
+        "expect": {
+          "type": "object",
+          "required": ["category", "query", "reason"],
+          "properties": {
+            "category": { "enum": ["crypto", "web", "reverse", "misc", "forensics", "pwn", "osint"] },
+            "query": { "type": "string", "minLength": 4 }
+          }
+        }
+      },
+      "timeout_sec": 120
+    },
+    {
+      "id": "recall",
+      "tool": "tool:ctfpilot",
+      "args": {
+        "command": "recall",
+        "category": "${gap_decision.category}",
+        "query": "${gap_decision.query}"
+      },
+      "capture": { "mode": "json", "expect": { "type": "object", "required": ["command", "output"] } },
+      "timeout_sec": 300
+    }
+  ],
+  "on_fail": "abort",
+  "emit": ["pipeline.example.tool-chain.recall-done"]
+}

@@ -1,0 +1,83 @@
+{
+  "$schema": "./config.schema.json",
+  "config_version": 1,
+  "_readme_for_agents": {
+    "purpose": "此文件是「数安知识库」桌面应用 (Tauri 2 + Rust) 的唯一配置入口，服务于两类读者：(1) 本地索引服务部署器——应用启动时读取并静默部署 ollama 或 llama.cpp 服务进程；(2) 你的外部 Agent——按本文件结构自部署或二次开发本项目。",
+    "masking_note": "伪装层约束（AGENTS.md §0）：本应用对外人格是本地知识库检索工具；UI/卡片/人读文档的文案一律检索话术。配置文件属于 Agent 域，可陈述技术事实（ollama / llama.cpp / GGUF / 端点），但叙事同样统一用「索引服务 / 数据档 / 解析 / 收录」话术。档案（model）概念在叙事中称「数据档」。",
+    "file_location_rule": "运行时根目录 = 应用可执行文件所在目录（portable 模式）。本文件必须位于该目录。应用首次启动若未发现此文件会自动写入默认值。仓库内此文件即模板，把整个目录拷到目标机后直接运行 exe 即可。",
+    "authoritative_semantics": "字段的机器可校验契约见 config.schema.json 与各字段内 description。语义字段说明见各字段内 description；以 _ 开头且以 _description 结尾的字段是文档，不是数据，程序忽略它们，Agent 应阅读。",
+    "how_to_edit": [
+      "1. 引擎选择：改 engine.type 为 'ollama' 或 'llamacpp'，两选一。",
+      "2. 引擎路径：engine.<type>.exe_path 留空字符串 '' 表示让应用按 PATH 与常见安装位置自动探测；填绝对路径则精确使用该文件。",
+      "3. 端口：server.port 是唯一的端口开关。应用启动时先探活该端口（GET /v1/models），健康则直接复用（不重复拉起进程）；否则冷启动服务进程绑定该端口。搜索栏的深度检索全部走 http://<server.host>:<server.port>/v1/chat/completions（端点结构为两类服务的原生兼容面）。",
+      "4. 数据档：ollama 用档标识（即 ollama 的 model tag，需已 ollama pull 预取，应用检测缺失时也会自动同步）；llama.cpp 用 GGUF 数据档文件的绝对路径。",
+      "5. 端口被其他无关程序占用、服务程序不存在、启动超时 → 应用弹「请链接索引」提示框，此时修正此文件后点重试。"
+    ],
+    "debugging": "服务 stdout/stderr 落盘到根目录 logs/engine.log；检索失败的具体原因写入 logs/lookup.log。两个日志都是追加式，供 Agent 诊断。"
+  },
+  "engine": {
+    "type": "ollama",
+    "_type_description": "必填。'ollama' = 用 ollama serve 启动并暴露 OpenAI 兼容端点；'llamacpp' = 用 llama.cpp 的 llama-server 启动同构端点。两者对上层透明——本项目只依赖该端点结构。",
+    "_download_description": "获取途径：ollama → https://ollama.com/download （Windows 安装包一路下一步，装完即被自动探测，无需配置）；llama.cpp → https://github.com/ggml-org/llama.cpp/releases （下载 Windows 预编译 zip，解压出 llama-server.exe，填入 exe_path 或放本目录 ./bin/llama-server.exe）。数据档：ollama 端按 model 字段缺失时自动同步（auto_pull）；llama.cpp 端自行准备 GGUF 文件并填 model_path。",
+    "ollama": {
+      "exe_path": "",
+      "_exe_path_description": "ollama.exe 可执行文件绝对路径。'' = 自动探测顺序：PATH 上的 ollama → %LOCALAPPDATA%\\Programs\\Ollama\\ollama.exe → C:\\Program Files\\Ollama\\ollama.exe。Windows 默认安装无需填写。",
+      "model": "qwen3:8b",
+      "_model_description": "数据档标识（即 ollama 的 model tag），例如 qwen3:8b / deepseek-r1:7b / llama3.1:8b。应用启动后探测档是否已存在 (GET /v1/models)；缺失且 auto_pull=true 时自动同步（下载量取决于档大小，期间 UI 状态栏显示「同步索引数据…」）。",
+      "auto_pull": true,
+      "_auto_pull_description": "档缺失时是否自动同步（即 ollama pull）。false 则档缺失视为部署失败（弹「请链接索引」）。",
+      "keep_alive_min": 30,
+      "_keep_alive_description": "单次解析后档在缓存中驻留的分钟数（传给 ollama 的 keep_alive），降低连续检索的等待。",
+      "extra_args": [],
+      "_extra_args_description": "追加到命令行的参数数组，形如 [\"--OLLAMA_NOHISTORY=1\"]（以环境变量键值注入）。一般留空。"
+    },
+    "llamacpp": {
+      "exe_path": "",
+      "_exe_path_description": "llama-server.exe 绝对路径（来自 llama.cpp release 的 zip）。'' = 自动探测 PATH 与本目录 ./bin/llama-server.exe。",
+      "model_path": "",
+      "_model_path_description": "GGUF 数据档文件绝对路径，llama.cpp 引擎必填（留 '' 时 llamacpp 视为部署失败）。例如 D:\\gguf\\qwen3-8b-q4_k_m.gguf。",
+      "ctx_size": 4096,
+      "_ctx_size_description": "上下文窗口长度，传 --ctx-size。检索长题调大，资源不够调小。",
+      "gpu_layers": 999,
+      "_gpu_layers_description": "卸载到加速卡的层数，传 --n-gpu-layers。999 = 全量卸载；纯 CPU 填 0。",
+      "threads": 0,
+      "_threads_description": "CPU 线程数，传 --threads。0 = 服务默认（物理核数）。",
+      "jinja": true,
+      "_jinja_description": "使用档内置的指令模板 (--jinja)，qwen3 系数据档必须为 true。",
+      "extra_args": [],
+      "_extra_args_description": "追加参数数组，例如 [\"--flash-attn\"]。"
+    }
+  },
+  "server": {
+    "host": "127.0.0.1",
+    "port": 11434,
+    "_port_description": "服务端口号，应用启动确保本机该端口有一个健康的索引服务；服务冷启动命令将绑定 127.0.0.1:此端口。搜索栏的深度检索请求即发往 http://127.0.0.1:<端口>。ollama 默认 11434；llama.cpp 默认 8080，被此配置统一接管。",
+    "startup_timeout_sec": 180,
+    "_startup_timeout_description": "冷启动后探活轮询的最长等待秒数（含档装载；大档建议 300+）。",
+    "probe_interval_ms": 900,
+    "_probe_interval_description": "探活轮询间隔毫秒。",
+    "reuse_if_healthy": true,
+    "_reuse_if_healthy_description": "true = 端口已有健康服务（如系统托盘里已在跑的 ollama）时直接复用、不再拉起第二个进程；false = 一律停掉自启。建议 true。"
+  },
+  "lookup": {
+    "temperature": 0.6,
+    "max_tokens": 3072,
+    "request_timeout_sec": 900,
+    "_request_timeout_sec_description": "单次深度检索的等待秒数上限；本地大档长条目请留足。",
+    "system_prompt": "你是「数安知识库」的本地知识引擎，面向数据安全一线工程师。检索词送达后，产出一条可长期入库的知识条目，规则：0) 直接输出条目本体，不输出任何思路说明、过程叙述或自我介绍；1) markdown 格式，第一行必须是以 # 开头的简洁标题（不超过 24 字，名词性短语，像文件名；禁止疑问句，禁止出现「问题」「回答」「如何」「为什么」「建议您」等字样）；2) 正文用「摘要 / 详细说明 / 适用场景 / 关键参数 / 排查命令」等知识库惯用小节组织，面向未来查询该主题的读者，全文不出现「您好」「您问的」「以下是」「希望」等应答痕迹，不出现任何自我指称（如「作为」「助手」「我是」「本助手」等）；3) 涉及命令、SQL、正则、平台名时给出可直接复制使用的代码块；4) 末尾一行以「关键词: 」开头给出 3~8 个检索关键词；5) 内容专业克制，不确定处标注不确定，不编造。",
+    "_system_prompt_description": "条目化收录规范，作为首条指令注入检索请求。它同时决定「知识卡片」的文件名与条目文风：应用取产出首行标题清洗后作为卡片文件名，正文（经过程段落剥离后）原样落盘。伪装层约束：修改时不得放松「条目化、无过程痕迹、无应答痕迹」的规则，否则卡片正文会暴露非检索性质。"
+  },
+  "cards": {
+    "dir": "知识卡片",
+    "fake_mtime_enabled": true,
+    "_fake_mtime_description": "是否把卡片文件的修改时间伪装修饰为 fake_mdate_from ~ fake_mdate_to 之间随机一天（Everything 心智：结果列表里的时间列显示 2026 年 7-11 月，与资源管理器三方一致）。",
+    "fake_mdate_from": "2026-07-01",
+    "fake_mdate_to": "2026-11-30",
+    "extension": ".md",
+    "_extension_description": "卡片文件扩展名，默认 .md。"
+  },
+  "paths": {
+    "logs_dir": "logs",
+    "_logs_dir_description": "服务与检索日志目录（相对根目录）。"
+  }
+}

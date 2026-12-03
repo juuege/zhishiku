@@ -1,0 +1,91 @@
+{
+  "kind": "model_tool",
+  "id": "ablation",
+  "name": "ablation（消融基准 runner：题库精炼 / 系统演进通用）",
+  "origin": {
+    "source": "dsh-ctfpilot@0.4.11 会话注册工具 lib/index.js（消融测试地基，dsh-plugin 0.4.11 新增）",
+    "repository": "https://github.com/juuege/ctf-agent（ctfpilot/dsh-plugin；本条目快照自本机 ~/.dsh 安装实例——上游 GitHub 尚未推送 0.4.11）",
+    "snapshot_date": "2026-12-02"
+  },
+  "description": "Ablation-bench runner for the CTFpilot refinery/evolution workflow. submit-candidates(trial, json): knowledge engineer submits N candidate case-card descriptions [{direction, name, payload{signals…attempts}}]; submit(trial, json): create engineer registers a candidate harness change {intent, expected_gain, complexity_note, files:[{rel, staging, summary}]} (rel must hit the target whitelist); report(trial, variant, round, item, correct): quick-solve ablation session reports one run — the engine physically re-verifies the flag against the ledger and aggregates tokens/steps from the trial tag, the self-reported value is advisory only; eval-submit(trial, variant, json): evaluation officer submits {verdict pass|concern|fail, score 0..1, defects[], complexity_note \"O(...)\"}; status(trial): read the trial state.",
+  "input_schema": {
+    "type": "object",
+    "required": ["action"],
+    "additionalProperties": false,
+    "properties": {
+      "action": { "type": "string", "description": "One of: submit-candidates, submit, report, eval-submit, status." },
+      "trial": { "type": "string", "description": "Trial id (ab-NNNN refine / ev-NNNN evolve)." },
+      "variant": { "type": "string", "description": "report/eval-submit: variant id (v0..vN)." },
+      "round": { "type": "number", "description": "report: round number (1-based)." },
+      "item": { "type": "string", "description": "report: challenge name of this run." },
+      "correct": { "type": "number", "description": "report: 1 if you extracted the flag, 0 otherwise (engine re-verifies)." },
+      "json": { "type": "string", "description": "submit-candidates/submit/eval-submit: the JSON payload as a string." }
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "action": { "type": "string" },
+      "ok": { "type": "boolean" },
+      "output": { "type": "string" }
+    }
+  },
+  "usage": {
+    "summary": "消融测试（A/B 基准判优）的受控入口：知识工程师提候选、评价官交裁决、快解会话上报运行数据。判优指标首要为快（端到端耗时/token 消耗/通向答案步数/时空复杂度），其次为准确率（一票否决）。引擎侧以 incumbent 为基线做比率归一化判优与物理复核（self-report 仅参考）。",
+    "invocations": [
+      {
+        "args": { "action": "submit-candidates", "trial": "ab-0187", "json": "[{\"direction\":\"signal-first\",\"name\":\"pcap-modbus-card\",\"payload\":{\"signals\":[\"modbus\",\"pcap\",\"function-code-0x06\"]}}" },
+        "note": "知识工程师：提交 N 个候选案例卡描述（思路方向不同或表达不同）",
+        "expect": "候选登记为变体 v0..vN；进入多轮消融对比"
+      },
+      {
+        "args": { "action": "submit", "trial": "ev-0032", "json": "{\"intent\":\"prefilter token cost\",\"expected_gain\":\"-15% avg tokens\",\"complexity_note\":\"O(n)\",\"files\":[{\"rel\":\"fastpath/heuristics.py\",\"staging\":\"<patched file content…>\",\"summary\":\"token 预筛\"}]}" },
+        "note": "创造工程师：登记 harness 变更候选（rel 必须命中目标白名单）",
+        "expect": "变更进影子库（零污染生产位）；产生消融试验"
+      },
+      {
+        "args": { "action": "report", "trial": "ab-0187", "variant": "v2", "round": 3, "item": "jksn-web-1", "correct": 1 },
+        "note": "快解会话：上报一次变体运行（correct 由引擎对账本物理复核）",
+        "expect": "token/步数自动从 trial 轨迹标签聚合；自报值仅供参考"
+      },
+      {
+        "args": { "action": "eval-submit", "trial": "ab-0187", "variant": "v2", "json": "{\"verdict\":\"pass\",\"score\":0.86,\"defects\":[],\"complexity_note\":\"O(1) per card\"}" },
+        "note": "评价官：交裁决 JSON（pass|concern|fail + 缺陷清单 + 复杂度）",
+        "expect": "与快解指标合成最终判优；fail 一票否决"
+      },
+      {
+        "args": { "action": "status", "trial": "ab-0187" },
+        "note": "读试验状态（轮次、变体、指标矩阵）",
+        "expect": "JSON 状态行；用于编排 Agent 判断流程走到哪一步"
+      }
+    ],
+    "errors": [
+      {
+        "signal": "unknown ablation action …; expected one of: submit-candidates, submit, report, eval-submit, status",
+        "meaning": "action 不在白名单",
+        "action": "五个动词之一重发"
+      },
+      {
+        "signal": "ablation <action> requires `trial` and `json`（或 trial/variant 组合缺失）",
+        "meaning": "必填参数缺失",
+        "action": "按 action 补齐参数重发"
+      },
+      {
+        "signal": "rc=2 + [error]/[refine]/[evolve]/[ablation] 标准输出",
+        "meaning": "领域级拒绝（payload 结构不符、白名单未命中、轮次不对）——正常返回不是基础设施错误",
+        "action": "读 output 里的拒绝原因，修正后重交"
+      },
+      {
+        "signal": "ablation <action> engine failure (rc=N)",
+        "meaning": "基础设施失败（无标准标记输出的非零退出）",
+        "action": "查引擎环境；先跑 status 确认 trial 状态"
+      }
+    ],
+    "notes": [
+      "判优规则（引擎侧固定）：以 incumbent 为基线比率归一；WIN_MARGIN=0.03；准确率一票否决。",
+      "消融全程走影子库，生产知识库零污染；adopt 才落生产位，且 revert 随时可回。",
+      "report 的 correct 会被引擎对 _bench_ledger.json 物理复核——自报值仅参考，这是防自利上报的机制约束。",
+      "轨迹物理标记：trajstore 的 trial_tag 列 + CTFPILOT_TRIAL_TAG 环境变量，token/步数聚合以此为准。"
+    ]
+  }
+}

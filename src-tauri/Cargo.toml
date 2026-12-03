@@ -1,0 +1,50 @@
+[package]
+name = "datasec-kb"
+version = "1.0.0"
+description = "数安知识库：Everything-式本地知识检索 GUI，内置索引服务静默部署与知识条目收录"
+edition = "2021"
+rust-version = "1.100"
+
+# 中文产品名（mainBinaryName = 数安知识库）由 tauri.conf.json 控制；
+# Cargo 包名保持 ASCII，避免 GNU 工具链对非 ASCII 目标文件的兼容性摩擦。
+# 完整构建说明见仓库根 AGENTS.md / README.md（面向外部 Agent 优化）。
+
+[lib]
+name = "datasec_kb_lib"
+# 仅 lib（Rust 默认 rlib）：桌面 Tauri 应用的 main.rs 直接静态链接本库。
+# 模板默认的 cdylib/staticlib 是移动端（Android/iOS）需求；Windows GNU 的
+# ld 对 cdylib 全量符号导出会报 export ordinal too large（>65535），
+# 本项目纯桌面，直接移除 — 也顺带省掉一次 10MB 级 DLL 的链接时间。
+crate-type = ["lib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+tauri = { version = "2.13", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.13", default-features = false, features = ["json"] }
+tokio = { version = "1", features = ["time"] }
+
+# 性能/体积说明（供二开 Agent）：
+# - reqwest 关闭 default-features：本应用只访问 http://127.0.0.1 本机索引
+#   端口，禁用 TLS 栈（rustls/native-tls）显著减少编译时间与体积。
+# - tokio 仅启用 time feature（async sleep 轮询探活/伪搜索心跳用）；
+#   运行时本体由 Tauri 2 自带的 tokio v1 提供（tauri::async_runtime），
+#   因此任务派发用 tauri::async_runtime::spawn，不重复引入 runtime。
+# - reqwest 0.13 变更：RequestBuilder::query 已移除，查询串直接拼 URL
+#   （见 engine.rs::urlencoding_lite）。
+# - filetime 依赖已移除：Rust 1.75+ 的 std::fs::FileTimes::set_modified 直接覆盖
+#   同功能（把知识卡片的 mtime 伪装到 2026-07~11 随机一天）。
+# - 随机数用自写 LCG（src/util.rs），不为一个随机日期引入 rand crate。
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+# strip=false：Windows GNU 目标上 cargo 的 strip 后处理会损坏 PE 导入表
+# （实测现象：release exe 0xC0000135 DLL not found；关掉后正常）。
+# 符号已由 opt-level=s + LTO 大幅压缩，产物仅 ~4MB。
+strip = false
+panic = "abort"

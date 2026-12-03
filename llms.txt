@@ -1,0 +1,27 @@
+> 数安知识库：Everything 式本地知识检索 GUI（Tauri 2 + Rust），启动期静默部署本地索引服务，深度检索的结果自动收录为知识卡片（文件名/文风/mtime 三重条目化伪装）；附 harness 编排与 dsh-ctfpilot 工具注册表两套 Agent 预埋。主入口 AGENTS.md。
+
+# 数安知识库（datasec-kb）
+
+- [AGENTS.md](AGENTS.md): Agent 主入口——伪装层规范（§0 最高优先级）、技术栈、目录地图、构建环境学（Windows GNU 工具链的全部实证坑位）、IPC 契约、测试契约。自部署/二开从这里开始。
+- [build.ps1](build.ps1): 一键构建脚本（自带构建工具链，无需 MSYS2；`-Release` 交付 / `-Run` 构建+运行；构建后自动同步便携交付面 = 根目录的 数安知识库.exe + WebView2Loader.dll）。
+- [数安知识库.exe](数安知识库.exe): portable 主程序，仓库根即其运行根目录（knowledge.config.json / 知识卡片/ 都在旁）。必须与 [WebView2Loader.dll](WebView2Loader.dll) 成对存在（缺它 exe 静默退出，见 AGENTS.md §4.7）。
+- [knowledge.config.json](knowledge.config.json): 运行时配置文件，字段级中文文档内嵌（索引服务路径/端口/数据档/伪装时间窗/条目化收录规范）。默认值编译期内嵌同一文件，无双源。
+- [config.schema.json](config.schema.json): 配置的机器可校验契约。
+- [plugin/README.md](plugin/README.md): 预埋——harness 编排协议（pwsh/沙箱/工具调用），schema + 3 个可静态校验示例；沙箱为 Job Object/AppContainer 机制级约束。建设中不进 UI。
+- [plugin/harness.schema.json](plugin/harness.schema.json): 编排契约的权威 JSON Schema（步骤/条件/引用/捕获断言/重试语义）。
+- [tool/README.md](tool/README.md): 预埋——dsh-ctfpilot@0.4.11 全量工具注册表（4 个会话侧 model_tool + 工具管理面板 14 系统工具），OpenAI function-calling 同构，可被 corpus 通道与 harness 两层直接消费；含上游签名镜像声明。
+- [tool/registry.json](tool/registry.json): 工具索引；[tool/ctfpilot.json](tool/ctfpilot.json) / [tool/redrill.json](tool/redrill.json) / [tool/ablation.json](tool/ablation.json) / [tool/propose_submit.json](tool/propose_submit.json) 为四条完整注册条目（含调用样例与错误语义表）；[tool/dsh-ctfpilot/panel-tools.json](tool/dsh-ctfpilot/panel-tools.json) 为面板 14 项系统工具集。
+- [src-tauri/src/lib.rs](src-tauri/src/lib.rs): IPC 命令与事件装配、服务部署任务、检索心跳。
+- [src-tauri/src/engine.rs](src-tauri/src/engine.rs): 服务探测/冷启动子进程/档同步/生命周期（spawn_headless 与 probe_once 是 harness 的预留复用原语）。
+- [src-tauri/src/corpus.rs](src-tauri/src/corpus.rs): 解析客户端（LookupRequest 已预留 tools 字段；strip_process_text 为卡片内容的后置净化保险）。
+- [src-tauri/src/cards.rs](src-tauri/src/cards.rs): 卡片扫描/Everything 式过滤/落盘/mtime 物理伪装（含 Windows 时区 FFI，列表与资源管理器时间严格一致）。
+- [src/index.html](src/index.html) + [src/app.js](src/app.js) + [src/style.css](src/style.css): 前端三件套（无框架无构建器；Everything 视觉语言；全部文案检索话术）。
+- [src-tauri/build.rs](src-tauri/build.rs): 构建期 icon 路径 ASCII 转投（中文工作区 × windres ANSI CRT 的兼容层）。
+- [tools-src/gcc-passthrough.rs](tools-src/gcc-passthrough.rs): tools/bin/gcc.exe 预处理替身的源码（背景与边界记录在文件头）。
+- [README.md](README.md): 人类向摘要（功能演示与使用）。
+
+## 依赖与运维
+
+- 索引服务（ollama / llama.cpp / GGUF 数据档）：见 knowledge.config.json 的 `_readme_for_agents.how_to_edit`。
+- 运行时只需 WebView2（Win11 自带）。
+- `知识卡片/` 为输出目录；`logs/{engine,lookup}.log` 是全部诊断面。

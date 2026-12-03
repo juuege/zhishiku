@@ -1,0 +1,18 @@
+{
+  "$schema": "./tool.schema.json",
+  "_readme_for_agents": "数安知识库工具注册表（预埋，未接入运行时）。单一事实源：dsh-ctfpilot@0.4.11（本机 ~/.dsh 安装实例快照）「工具管理」里的全部工具 + DSH 会话注册的 4 个会话侧工具（model_tool）。两层消费契约：(1) corpus.rs 的 LookupRequest 已预留 tools 字段——本表 model_tool 条目的 input_schema 可零转换注入（OpenAI function-calling 同构）；(2) plugin/harness.schema.json 的 tool:<id> 步骤按本表条目调度。二开 Agent 升级本表时：从上游 lib/index.js 的 ctx.tools.register 块与 client.js 的 TOOLS 常量重新提取，origin.snapshot_date 同步更新（镜像约定见 tool/README.md）。",
+  "registry_version": 1,
+  "snapshots": {
+    "upstream": "dsh-ctfpilot 0.4.11",
+    "date": "2026-12-02",
+    "model_tools": 4,
+    "system_tools": 14
+  },
+  "entries": [
+    { "id": "ctfpilot", "kind": "model_tool", "file": "ctfpilot.json" },
+    { "id": "redrill", "kind": "model_tool", "file": "redrill.json" },
+    { "id": "ablation", "kind": "model_tool", "file": "ablation.json" },
+    { "id": "propose_submit", "kind": "model_tool", "file": "propose_submit.json" },
+    { "id": "dsh-ctfpilot.panel-tools", "kind": "system_tool_collection", "file": "dsh-ctfpilot/panel-tools.json", "count": 14, "note": "工具管理面板的 14 项系统工具集合（cpython3 / nmap / tshark / scapy / sqlmap / dirsearch / john / hashcat / binwalk / exiftool / volatility3 / pwntools / radare2 / protocol-mcp）" }
+  ]
+}

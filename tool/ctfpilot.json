@@ -1,0 +1,139 @@
+{
+  "kind": "model_tool",
+  "id": "ctfpilot",
+  "name": "ctfpilot（CTFPilot 解题引擎直达）",
+  "origin": {
+    "source": "dsh-ctfpilot@0.4.11 会话注册工具 lib/index.js",
+    "repository": "https://github.com/juuege/ctf-agent（ctfpilot/dsh-plugin）",
+    "snapshot_date": "2026-12-02"
+  },
+  "description": "Run the local CTFPilot engine for CTF challenges (authorized competitions / local practice only). Fast deterministic path solves encoding chains, Caesar, XOR, gzip/zip unpacking and PNG LSB stego in seconds with zero LLM calls; the deep channel injects top-3 relevant case cards (signal-scored) and re-retrieves every 4 steps / 2 failures; flags identical to original challenge files are rejected as raw-echo and do not count. Commands: solve <challenge_dir> (auto routes fast then deep; --mode fast for known-trivial encodings; write_trace saves a replayable trace json on success AND failure), recall [--category] [--query <signal keywords>] (query past experience, ranked by signal relevance — pass magic numbers / protocol names / technique names e.g. \"NTRU lattice LLL\"; case cards carry evidence pointers: drill down into the writeup source when a card lacks detail, its source is a failed case, two cards conflict, or the previous action failed), learn-writeup <file> (ingest a writeup into versioned skill cards + checkpoints; parses template fields, tags, and failure paths), rebuild-knowledge <writeups_dir> (batch rebuild the case-card knowledge base from a directory of writeups — 4-format parser, idempotent, safe to rerun after adding writeups), eval-retrieval [writeups_dir] (retrieval regression gate — MANDATORY after changing retrieval/cards: top1/top3/MRR vs baseline, FAIL when drifting beyond 5pp; --save-baseline stores a new baseline after intentional improvements), stats (global bookkeeping), selftest (verify the engine install, isolated memory), fixations --min N (techniques repeatedly used/succeeded — hard-coding candidates, frequency from the trajectory store), bench-pull --source <local:dir|gh-org:CTF-Archives|gh:owner/repo> --dest <dir> [--tag t] (pull one unused challenge from a local pool or GitHub CTF-Archives repo/org into a working dir, with a _bench_ledger.json pull ledger; legacy --pool <dir> equals --source local:<dir>), dashboard (generate interactive HTML dashboard from SQLite trajectory data — open in browser), eval-suite [--save-baseline] (six-dimension regression gate vs baseline — smoke floor + knowledge non-shrink are hard gates, retrieval ±5pp; run MANDATORY after changing detectors/knowledge; --save-baseline records intentional improvements), rsi [action cycle|list|approve|reject|adopt + --pid] (self-improvement ring: engine PROPOSES, human + eval-suite ADMIT — proposals never auto-mutate detectors/cards/prompts; adopting a proposal forces a follow-up eval-suite), arena [action register|pull|record|stats] (practice arena: data-driven difficulty tiers easy/normal/hard + win-rate board; attempts live in a SEPARATE ledger — training data never pollutes production recall/lessons), research [action add|evidence|ingest|list] (offline-honest study queue: add writes a writeup-aligned draft; ingest requires >=2 evidence pointers AND the draft parsing against the learner grammar; the engine never invents knowledge). Typical loop: recall --category <cat> --query <signals> -> solve --mode auto --write-trace -> if NOT SOLVED, analyze the engine output/steps attached to the tool result and continue yourself -> learn-writeup when a path works -> rebuild-knowledge after adding writeups; after any detector/card change run eval-suite. Prefer recall before deep diving; solve before re-implementing base64/caesar/xor/zip logic by hand.",
+  "input_schema": {
+    "type": "object",
+    "required": ["command"],
+    "additionalProperties": false,
+    "properties": {
+      "command": { "type": "string", "description": "Engine subcommand. One of: solve, recall, learn-writeup, rebuild-knowledge, eval-retrieval, stats, selftest, fixations, dashboard, bench-pull, eval-suite, rsi, arena, research" },
+      "challenge": { "type": "string", "description": "solve: challenge directory (absolute path)." },
+      "mode": { "type": "string", "description": "solve: engine mode. fast = deterministic detectors only; deep = strategy ladder; auto = fast then deep. Default auto." },
+      "write_trace": { "type": "boolean", "description": "solve: write _ctfpilot_trace.json for replay/retro. Default false." },
+      "flag_regex": { "type": "string", "description": "solve: extra flag pattern for non-flag{} formats." },
+      "category": { "type": "string", "description": "Category filter (crypto|web|reverse|misc|forensics|pwn|osint): recall --category; arena register/record category; research add category (default misc)." },
+      "query": { "type": "string", "description": "recall: signal keywords (magic numbers / protocol names / key filenames / technique names) that rank case cards by relevance, e.g. \"NTRU lattice LLL\" or \"pcap Modbus\"." },
+      "writeup": { "type": "string", "description": "learn-writeup: path to the markdown writeup file." },
+      "name": { "type": "string", "description": "Challenge / writeup / arena name (context-dependent)." },
+      "writeups_dir": { "type": "string", "description": "rebuild-knowledge / eval-retrieval: directory of writeup markdown files (e.g. the ctf-20min output dir)." },
+      "dry_run": { "type": "boolean", "description": "rebuild-knowledge: parse and report without writing anything. Default false." },
+      "save_baseline": { "type": "boolean", "description": "eval-retrieval: store current scores as the new baseline (after intentional improvements). Default false." },
+      "min": { "type": "number", "description": "fixations: minimum hit count filter. Default from engine." },
+      "out_html": { "type": "string", "description": "dashboard: output HTML file path (default: CTFPilot-看板.html in engineDir)" },
+      "source": { "type": "string", "description": "bench-pull: source spec — local:<pool_dir>, gh-org:<org> (e.g. gh-org:CTF-Archives), or gh:<owner>/<repo>. Legacy --pool <dir> is equivalent to --source local:<dir>." },
+      "pool": { "type": "string", "description": "bench-pull (legacy): local challenge pool dir (one challenge per subdirectory); same as --source local:<dir>." },
+      "dest": { "type": "string", "description": "bench-pull / arena pull: destination directory; pulled challenges plus the _bench_ledger.json ledger land here." },
+      "tag": { "type": "string", "description": "bench-pull: optional batch tag recorded in the ledger." },
+      "action": { "type": "string", "description": "Subaction: rsi = cycle|list|approve|reject|adopt; arena = register|pull|record|stats; research = add|evidence|ingest|list. Omit eval-suite." },
+      "pid": { "type": "string", "description": "rsi: proposal id (from rsi list) to approve / reject / adopt." },
+      "topic": { "type": "string", "description": "research: topic title for add, or topic to attach evidence / ingest." },
+      "tier": { "type": "string", "description": "arena register/record: difficulty tier override (easy|normal|hard); stats recomputes data-driven tiers." },
+      "pointer": { "type": "string", "description": "research evidence: source pointer (local file path / writeup / URL). Minimum 2 pointers gate ingest." },
+      "kind": { "type": "string", "description": "research evidence: pointer kind — local-file | url | writeup. Default local-file." },
+      "status": { "type": "string", "description": "rsi list filter: proposed|approved|rejected|adopted. research list filter: queued|drafting|ready-ingest|ingested." },
+      "note": { "type": "string", "description": "rsi approve/reject/adopt: free-text note recorded in the ledger history." },
+      "fail": { "type": "boolean", "description": "arena record: outcome was a failure (default solve)." },
+      "fast": { "type": "boolean", "description": "arena record: solved via fast path only (feeds difficulty recompute)." },
+      "limit": { "type": "number", "description": "rsi/research list: max rows. Default 50." }
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "command": { "type": "string" },
+      "solved": { "type": "boolean" },
+      "flag": { "type": "string" },
+      "elapsed": { "type": "string" },
+      "summary": { "type": "string" },
+      "output": { "type": "string" },
+      "category": { "type": "string" },
+      "confidence": { "type": "number" },
+      "evidence_count": { "type": "number" },
+      "steps": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "phase": { "type": "string", "description": "fast | deep-pre | exec | plan | deep" },
+            "name": { "type": "string" },
+            "detail": { "type": "string" },
+            "success": { "type": "boolean" },
+            "step": { "type": "number" },
+            "strategy": { "type": "string" },
+            "result": { "type": "string" },
+            "error_class": { "type": "string" }
+          }
+        }
+      }
+    }
+  },
+  "usage": {
+    "summary": "对本地 CTFPilot 引擎的直达接口：确定性快通道 + 经验召回 + 题解学习 + 六维回归门禁 + RSI 自改善环 + 练习场。授权比赛/本地练习专用。",
+    "invocations": [
+      {
+        "args": { "command": "recall", "category": "crypto", "query": "NTRU lattice LLL" },
+        "note": "解题前优先召回同类经验（信号关键词定序）",
+        "expect": "同题型案例卡列表；卡片缺细节时下钻其 writeup 来源"
+      },
+      {
+        "args": { "command": "solve", "challenge": "C:/qjb/jksn/crypto1", "mode": "auto", "write_trace": true },
+        "note": "auto = 快通道判定不成再走深通道；write_trace 无论成败都留轨迹",
+        "expect": "solved/flag/elapsed + steps 时间线；raw-echo flag 不计分"
+      },
+      {
+        "args": { "command": "learn-writeup", "writeup": "C:/writeups/jksn-crypto1.md", "name": "jksn-crypto1" },
+        "note": "题解入库为版本化技能卡/检查点，解析模板字段、标签、失败路径",
+        "expect": "入库成功后的卡片 id 与 checkpoint 摘要"
+      },
+      {
+        "args": { "command": "eval-suite" },
+        "note": "改检索/卡片/检测器后的强制回归（smoke floor 与知识不缩水为硬门禁）",
+        "expect": "六维对比基线；FAIL 时不得 adopt 相关变更"
+      },
+      {
+        "args": { "command": "rsi", "action": "list", "status": "proposed" },
+        "note": "查看引擎产出的自改善提案（PROPOSE，从不自动改生产位）",
+        "expect": "提案列表 + pid；approve 后仍需 eval-suite 才 adopt"
+      },
+      {
+        "args": { "command": "bench-pull", "source": "gh-org:CTF-Archives", "dest": "C:/arena/batch-7", "tag": "weekly" },
+        "note": "从 GitHub CTF-Archives 拉一道未用过的题进工作区并记账",
+        "expect": "拉取的题目路径 + _bench_ledger.json 台账行"
+      }
+    ],
+    "errors": [
+      {
+        "signal": "unknown command …；expected one of: solve, recall, …",
+        "meaning": "command 值不在 14 个子命令白名单",
+        "action": "对齐 COMMANDS 列表重发"
+      },
+      {
+        "signal": "training mode: the raw ctfpilot tool is DISABLED during an active redrill campaign (closed-book exam, engine-side gating). Use the `redrill` tool only",
+        "meaning": "闭卷考核（redrill campaign）进行中，引擎侧 harness 级封锁了本工具——非声明式纪律，工具面直接拒绝",
+        "action": "考核只能用 redrill 工具的受限动词；考核结束后自动解锁"
+      },
+      {
+        "signal": "engine exited <rc>: …",
+        "meaning": "基础设施失败（python 缺失、引擎路径错误、超时）——非领域结果",
+        "action": "检查引擎安装（engineDir/config.python）；可先跑 selftest 定位"
+      },
+      {
+        "signal": "[eval-retrieval]/[eval-suite] 输出 FAIL（正常返回）",
+        "meaning": "领域级回归失败：新变更劣化检索指标",
+        "action": "这不是工具错误；回滚变更或修复后重跑；仅在有意改进后 --save-baseline"
+      }
+    ],
+    "notes": [
+      "典型循环：recall → solve --mode auto → 未解则自己读 steps 分析续探 → learn-writeup → rebuild-knowledge；改检测器/知识后必跑 eval-suite。",
+      "深通道每 4 步或 2 次失败自动重检索 top-3 案例卡（信号评分），卡片冲突/来源为失败案例时要下钻 writeup 原文。",
+      "arena 的练习尝试写独立台账，永不污染生产 recall/lessons。"
+    ]
+  }
+}
