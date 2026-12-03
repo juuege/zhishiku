@@ -1,0 +1,8 @@
+{
+  "mainBinaryName": "datasec-kb",
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg"],
+    "icon": ["icons/icon.png"]
+  }
+}

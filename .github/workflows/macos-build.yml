@@ -1,0 +1,63 @@
+name: macOS build
+
+# macOS 线构建：双架构编译验证 + .app/.dmg 打包（产物在 Artifacts）。
+# Windows 构建不走 CI（见仓库根 build.ps1，自持 GNU 工具链）。
+# - build 矩阵：aarch64（Apple Silicon）/ x86_64（Intel）裸二进制
+#   —— 证明跨平台编译通过 + 给出可直接 `./datasec-kb` 运行的产物
+# - bundle：aarch64 走 tauri CLI 出 数安知识库.app / .dmg
+#   （mainBinaryName 经 tauri.macos.conf.json 退回 ASCII「datasec-kb」，
+#    .app 显示名仍为中文，来自 productName）
+on:
+  push:
+    branches: [main, macos-support]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: cargo build (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ matrix.target }}
+      - name: Build release binary
+        run: cargo build --release --target ${{ matrix.target }}
+        working-directory: src-tauri
+      - name: Upload raw binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhishiku-bin-${{ matrix.target }}
+          path: src-tauri/target/${{ matrix.target }}/release/datasec-kb
+          if-no-files-found: error
+
+  bundle:
+    name: .app / .dmg (aarch64)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: bundle-aarch64
+      - name: Tauri build (aarch64 .app + .dmg)
+        run: npx --yes @tauri-apps/cli@2 build --target aarch64-apple-darwin
+      - name: Upload .app / .dmg
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhishiku-macos-app-dmg
+          path: |
+            src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+            src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app
+          if-no-files-found: error

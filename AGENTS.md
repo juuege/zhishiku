@@ -54,7 +54,8 @@
 |---|---|
 | 语言/框架 | Rust 1.100 / Tauri 2.13 / vanilla 前端（零 npm 依赖） |
 | Windows 目标 | x86_64-pc-windows-gnu（**非 MSVC**，原因见 §4） |
-| 构建 | `pwsh ./build.ps1 -Release`（工具链仓库自带，见 §4） |
+| macOS 目标 | aarch64 / x86_64-apple-darwin（代码已 cfg 分流，见 §4.10；CI 云端构建） |
+| 构建 | `pwsh ./build.ps1 -Release`（工具链仓库自带，见 §4）；macOS/Linux 用 `cargo build`（环境见 §4.10） |
 | 产物 | `<target>/release/datasec-kb.exe`（约 7MB）+ `WebView2Loader.dll`（必须同目录）；build.ps1 自动同步到仓库根 |
 | 运行时根目录 | **exe 所在目录**（`DATASEC_KB_ROOT` 可覆盖，测试用） |
 | 端点 | `GET /v1/models` 探活；`POST /v1/chat/completions` 解析请求（两类服务的原生兼容面） |
@@ -71,9 +72,11 @@
 │   ├── src/corpus.rs         解析客户端（LookupRequest 已预留 tools 字段；含过程段净化）
 │   ├── src/cards.rs          卡片扫描/过滤/落盘 + mtime 物理伪装 + 时区 FFI
 │   ├── src/config.rs         配置（编译期内嵌根目录 knowledge.config.json）
-│   ├── tools/bin/            仓库自带的 Windows GNU 构建工具链（windres/dlltool/gcc 替身）
+│   ├── tools/bin/            仓库自带的 Windows GNU 构建工具链（windres/dlltool/as/ar/ranlib + gcc 替身；缺 as 会让 dlltool 尾声退出码=1 → parking_lot_core 构建失败，见 §4.11）
 │   ├── tauri.conf.json       窗口/权限配置（withGlobalTauri=true，纯静态前端）
+│   ├── tauri.macos.conf.json macOS 平台覆盖（ASCII 二进制名 + .app/.dmg 打包配置）
 │   └── capabilities/         Tauri 2 权限清单（core:default 最小面）
+├── .github/workflows/        macOS CI（双架构编译 + 打包，产物在 Artifacts）
 ├── src/                      前端（index.html + app.js + style.css，无构建器）
 ├── knowledge.config.json     配置文件（单一事实源：默认值内嵌于 exe，注释字段即文档）
 ├── 知识卡片/                   卡片输出目录（运行期锚定 exe 旁，仓库内为空模板）
@@ -123,8 +126,35 @@
    交付面（`数安知识库.exe` + `WebView2Loader.dll` 成对出现）。
 8. **strip=true 会损坏 GNU PE**：cargo 的 strip 后处理在本机实测导致
    release exe 导入表损坏（同样 0xC0000135）；已固定 strip=false。
-9. **mtime 直接用 std**：`std::fs::FileTimes::set_modified`
-   （Rust 1.75+）直接写 mtime，无需 filetime crate。
+ 9. **mtime 直接用 std**：`std::fs::FileTimes::set_modified`
+    （Rust 1.75+）直接写 mtime，无需 filetime crate。
+ 10. **macOS / Linux 构建与平台分流**（代码已就绪，Windows 行为零变化）：
+     - 时区：`cards.rs::tz` 模块按 cfg 分流——Windows 走 kernel32
+       GetTimeZoneInformation，macOS/Linux 走手写 FFI `localtime_r`
+       （tm_gmtoff 取负即 Windows Bias 口径，同为零依赖）。
+     - 引擎定位：`engine.rs::locate_engine_exe` 用 `std::env::split_paths`
+       （平台分隔符自适应）+ `exe_suffix()`；候选路径按 cfg 给出（Windows
+       LOCALAPPDATA / Program Files，macOS /opt/homebrew\|/usr/local，
+       Linux /usr/local\|/usr/bin）。
+     - 打开文件：`lib.rs` 三向分流（explorer+cmd start / open+open -R /
+       xdg-open）。
+     - macOS 打包：`tauri.macos.conf.json` 覆盖 mainBinaryName 为 ASCII
+       「datasec-kb」（规避中文二进制名 × 签名链路的不确定性； .app 显示名
+       仍为中文 productName），bundle 由 PNG 自动合成 icns。
+     - macOS 上不需要仓库工具链（免 windres/dlltool/gcc 替身）：只需
+       Xcode CLT + rustup 的 apple target；WebView2Loader.dll 也不需要
+       （wry 在 macOS 用 WKWebView）。
+     - CI：`.github/workflows/macos-build.yml` 双架构编译 + .app/.dmg
+       打包，产物看 Actions Artifacts；Windows 不走 CI（build.ps1 自持）。
+     - 注意：portable「exe 旁即根目录」在 .app 里会落到
+       Contents/MacOS/ 内部（可写，可用）；裸二进制运行则与 Windows 同形。
+ 11. **dlltool 需要 as.exe（工具链完整性）**：dlltool 生成导入库的尾声
+     会拉起汇编器 `as`；tools/bin 一度只带 windres/dlltool/ar/ranlib 五件
+     套 → as 缺位时 dlltool **已产出 .lib 却以退出码 1 结束**（stderr 仅打
+     "CreateProcess"），windows_x86_64_gnu 等构建脚本判死 → from-scratch
+     构建必失败（本机历史构建因 mb64\bin 在 PATH 或指纹缓存而侥幸通过，
+     属掩盖性 bug）。修复：as.exe 已入 tools/bin；若再组工具链，用隔离
+     PATH（仅系统 PATH + tools/bin）跑一次全量 from-scratch 构建验证自持性。
 
 ## 5. IPC 契约（前端 ↔ 后端；也是 plugin/harness 的复用面）
 

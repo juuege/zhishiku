@@ -3,7 +3,8 @@
 # 数安知识库（datasec-kb）
 
 - [AGENTS.md](AGENTS.md): Agent 主入口——伪装层规范（§0 最高优先级）、技术栈、目录地图、构建环境学（Windows GNU 工具链的全部实证坑位）、IPC 契约、测试契约。自部署/二开从这里开始。
-- [build.ps1](build.ps1): 一键构建脚本（自带构建工具链，无需 MSYS2；`-Release` 交付 / `-Run` 构建+运行；构建后自动同步便携交付面 = 根目录的 数安知识库.exe + WebView2Loader.dll）。
+- [build.ps1](build.ps1): Windows 一键构建脚本（自带构建工具链，无需 MSYS2；`-Release` 交付 / `-Run` 构建+运行；构建后自动同步便携交付面 = 根目录的 数安知识库.exe + WebView2Loader.dll）。
+- [.github/workflows/macos-build.yml](.github/workflows/macos-build.yml): macOS CI——双架构（aarch64/x86_64）编译验证 + .app/.dmg 打包，产物在 Actions Artifacts；macOS 差异配置见 [src-tauri/tauri.macos.conf.json](src-tauri/tauri.macos.conf.json)，平台分流实现要点见 [AGENTS.md](AGENTS.md) §4.10。
 - [数安知识库.exe](数安知识库.exe): portable 主程序，仓库根即其运行根目录（knowledge.config.json / 知识卡片/ 都在旁）。必须与 [WebView2Loader.dll](WebView2Loader.dll) 成对存在（缺它 exe 静默退出，见 AGENTS.md §4.7）。
 - [knowledge.config.json](knowledge.config.json): 运行时配置文件，字段级中文文档内嵌（索引服务路径/端口/数据档/伪装时间窗/条目化收录规范）。默认值编译期内嵌同一文件，无双源。
 - [config.schema.json](config.schema.json): 配置的机器可校验契约。

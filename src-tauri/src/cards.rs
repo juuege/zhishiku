@@ -16,41 +16,92 @@ use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 // ---- 时区（机制级本地化，零新依赖）----
-// Windows Bias 语义：UTC = 本地时间 + Bias 分钟（东八区 Bias = -480）。
-// Active bias 需叠加 DST（GetTimeZoneInformation 返回 2 = DAYLIGHT 时）。
-// 这使「列表显示时间」与「资源管理器属性页」物理一致，避免 UTC/本地 8h 偏差。
-#[repr(C)]
-#[allow(non_snake_case)]
-struct SYSTEMTIME {
-    wYear: u16, wMonth: u16, wDayOfWeek: u16, wDay: u16,
-    wHour: u16, wMinute: u16, wSecond: u16, wMilliseconds: u16,
-}
-#[repr(C)]
-#[allow(non_snake_case)]
-struct TIME_ZONE_INFORMATION {
-    Bias: i32,
-    StandardName: [u16; 32],
-    StandardDate: SYSTEMTIME,
-    StandardBias: i32,
-    DaylightName: [u16; 32],
-    DaylightDate: SYSTEMTIME,
-    DaylightBias: i32,
-}
-#[link(name = "kernel32")]
-extern "system" {
-    fn GetTimeZoneInformation(tzi: *mut TIME_ZONE_INFORMATION) -> u32;
-}
+// 统一语义：local_bias_minutes() 返回 Windows Bias 口径（UTC = 本地时间 +
+// 返回值分钟；东八区 = -480）。平台实现按 cfg 分流：
+//   Windows   → kernel32 GetTimeZoneInformation（Bias 叠加 DST）
+//   macOS/Linux → libc localtime_r 的 tm_gmtoff（local-UTC 秒，取负即 Bias）
+// 这使「列表显示时间」与「资源管理器/Finder 属性页」物理一致，避免 UTC/
+// 本地偏差。
+mod tz {
 
-/// 当前活动时区偏移（分钟，UTC = local + 返回值）。失败时回退 0（UTC）。
-fn local_bias_minutes() -> i32 {
-    unsafe {
-        let mut tzi: TIME_ZONE_INFORMATION = std::mem::zeroed();
-        let id = GetTimeZoneInformation(&mut tzi);
-        // 1 = STANDARD, 2 = DAYLIGHT；INVALID(0xFFFFFFFF)/UNKNOWN 按无 DST 处理
-        let extra = if id == 2 { tzi.DaylightBias } else { tzi.StandardBias };
-        tzi.Bias + extra
+    #[cfg(windows)]
+    mod imp {
+        // Windows Bias 语义：UTC = 本地时间 + Bias 分钟（东八区 Bias = -480）。
+        // Active bias 需叠加 DST（返回 2 = DAYLIGHT 时）。
+        #[repr(C)]
+        #[allow(non_snake_case)]
+        struct SYSTEMTIME {
+            wYear: u16, wMonth: u16, wDayOfWeek: u16, wDay: u16,
+            wHour: u16, wMinute: u16, wSecond: u16, wMilliseconds: u16,
+        }
+        #[repr(C)]
+        #[allow(non_snake_case)]
+        struct TIME_ZONE_INFORMATION {
+            Bias: i32,
+            StandardName: [u16; 32],
+            StandardDate: SYSTEMTIME,
+            StandardBias: i32,
+            DaylightName: [u16; 32],
+            DaylightDate: SYSTEMTIME,
+            DaylightBias: i32,
+        }
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetTimeZoneInformation(tzi: *mut TIME_ZONE_INFORMATION) -> u32;
+        }
+
+        /// 当前活动时区偏移（分钟）；失败时回退 0（UTC），与 Unix 侧容错一致。
+        pub fn local_bias_minutes() -> i32 {
+            unsafe {
+                let mut tzi: TIME_ZONE_INFORMATION = std::mem::zeroed();
+                let id = GetTimeZoneInformation(&mut tzi);
+                // 1 = STANDARD, 2 = DAYLIGHT；INVALID(0xFFFFFFFF)/UNKNOWN 按无 DST 处理
+                let extra = if id == 2 { tzi.DaylightBias } else { tzi.StandardBias };
+                tzi.Bias + extra
+            }
+        }
     }
+
+    #[cfg(not(windows))]
+    mod imp {
+        // struct tm（macOS/BSD 与 glibc 64 位布局一致）：9 个 int 字段后跟
+        // tm_gmtoff(long) 与 tm_zone(char*)。手写 FFI，不引入 libc crate。
+        // time_t 在 64 位 Unix（本项目仅 macOS/Linux 目标）等同 c_long。
+        use std::ffi::{c_char, c_int, c_long};
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        #[repr(C)]
+        #[allow(non_snake_case)]
+        struct Tm {
+            tm_sec: c_int, tm_min: c_int, tm_hour: c_int, tm_mday: c_int,
+            tm_mon: c_int, tm_year: c_int, tm_wday: c_int, tm_yday: c_int,
+            tm_isdst: c_int, tm_gmtoff: c_long, tm_zone: *const c_char,
+        }
+
+        extern "C" {
+            fn localtime_r(timep: *const c_long, result: *mut Tm) -> *mut Tm;
+        }
+
+        /// tm_gmtoff = 本地 - UTC（秒，东八区 +28800）→ Bias 口径取负。
+        /// 失败时回退 0（UTC）。
+        pub fn local_bias_minutes() -> i32 {
+            unsafe {
+                let now: c_long = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| d.as_secs() as c_long)
+                    .unwrap_or(0);
+                let mut tm: Tm = std::mem::zeroed();
+                if localtime_r(&now, &mut tm).is_null() {
+                    return 0;
+                }
+                -(tm.tm_gmtoff / 60) as i32
+            }
+        }
+    }
+
+    pub use imp::local_bias_minutes;
 }
+use tz::local_bias_minutes;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct CardInfo {

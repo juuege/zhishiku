@@ -95,6 +95,11 @@ pub async fn probe_once(base: &str) -> Result<Vec<String>, String> {
     Ok(ids)
 }
 
+/// 平台可执行后缀（Windows ".exe"，macOS/Linux 空串）。
+fn exe_suffix() -> &'static str {
+    if cfg!(windows) { ".exe" } else { "" }
+}
+
 /// 定位引擎可执行文件：配置显式路径 → PATH → 常见安装位置 → exe 旁 bin/。
 /// 定位索引服务程序：配置显式路径 → PATH → 常见安装位置 → exe 旁 bin/。
 fn locate_engine_exe(explicit: &str, name: &str, extra_candidates: &[PathBuf]) -> Result<PathBuf, String> {
@@ -108,14 +113,13 @@ fn locate_engine_exe(explicit: &str, name: &str, extra_candidates: &[PathBuf]) -
             p.display()
         ));
     }
-    // PATH 探测（where.exe 语义，纯 Rust 实现避免 shell 注入面）
+    // PATH 探测（std::env::split_paths 自动处理平台分隔符；纯 Rust 避免注入面）
     if let Ok(path_var) = std::env::var("PATH") {
-        for dir in path_var.split(';') {
-            let dir = dir.trim();
-            if dir.is_empty() {
+        for dir in std::env::split_paths(&path_var) {
+            if dir.as_os_str().is_empty() {
                 continue;
             }
-            let cand = PathBuf::from(dir).join(format!("{name}.exe"));
+            let cand = dir.join(format!("{name}{}", exe_suffix()));
             if cand.is_file() {
                 return Ok(cand);
             }
@@ -320,12 +324,24 @@ pub async fn ensure_running(
     // ---- 阶段 2：定位 + 冷启动 ----
     let is_ollama = cfg.engine.r#type != "llamacpp";
     let (exe, args) = if is_ollama {
-        let localappdata = std::env::var("LOCALAPPDATA").unwrap_or_default();
-        let candidates = vec![
-            PathBuf::from(format!("{localappdata}\\Programs\\Ollama\\ollama.exe")),
-            PathBuf::from("C:\\Program Files\\Ollama\\ollama.exe"),
-            root.join("bin").join("ollama.exe"),
-        ];
+        let mut candidates: Vec<PathBuf> = Vec::new();
+        #[cfg(windows)]
+        {
+            let localappdata = std::env::var("LOCALAPPDATA").unwrap_or_default();
+            candidates.push(PathBuf::from(format!(
+                "{localappdata}\\Programs\\Ollama\\ollama.exe"
+            )));
+            candidates.push(PathBuf::from("C:\\Program Files\\Ollama\\ollama.exe"));
+        }
+        #[cfg(not(windows))]
+        {
+            // macOS：Homebrew（Apple Silicon 装 /opt/homebrew，Intel 装 /usr/local）；
+            // Linux 发行版与官方安装脚本落 /usr/local/bin 或 /usr/bin。
+            candidates.push(PathBuf::from("/opt/homebrew/bin/ollama"));
+            candidates.push(PathBuf::from("/usr/local/bin/ollama"));
+            candidates.push(PathBuf::from("/usr/bin/ollama"));
+        }
+        candidates.push(root.join("bin").join(format!("ollama{}", exe_suffix())));
         let exe = locate_engine_exe(&cfg.engine.ollama.exe_path, "ollama", &candidates)?;
         (exe, vec!["serve".to_string()])
     } else {
@@ -338,7 +354,16 @@ pub async fn ensure_running(
                 cfg.engine.llamacpp.model_path
             ));
         }
-        let candidates = vec![root.join("bin").join("llama-server.exe")];
+        // mut 仅 Unix 分支追加平台候选时使用（Windows 下只有首元素）
+        #[allow(unused_mut)]
+        let mut candidates = vec![root.join("bin").join(format!("llama-server{}", exe_suffix()))];
+        #[cfg(not(windows))]
+        {
+            // macOS（brew install llama.cpp）与 Linux 的常见位置
+            candidates.push(PathBuf::from("/opt/homebrew/bin/llama-server"));
+            candidates.push(PathBuf::from("/usr/local/bin/llama-server"));
+            candidates.push(PathBuf::from("/usr/bin/llama-server"));
+        }
         let exe = locate_engine_exe(&cfg.engine.llamacpp.exe_path, "llama-server", &candidates)?;
         let args = build_engine_command(cfg);
         (exe, args)
