@@ -338,20 +338,25 @@ fn open_card(path: String) -> Result<(), String> {
     open_path_in_shell(&path)
 }
 
-/// 资源管理器定位配置文件。
+/// 资源管理器/Finder 定位配置文件。
 #[tauri::command]
 fn open_config_file(ctx: State<'_, AppCtx>) -> Result<(), String> {
     let p = config::AppConfig::file_path(&ctx.root);
-    // explorer /select 需要反斜杠路径
     let s = p.to_string_lossy().to_string();
     #[cfg(windows)]
     {
+        // explorer /select 需要反斜杠路径
         let _ = std::process::Command::new("explorer")
             .arg("/select,")
             .arg(&s)
             .spawn();
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        // Finder 选中定位（-R = reveal）
+        let _ = std::process::Command::new("open").arg("-R").arg(&s).spawn();
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         let _ = std::process::Command::new("xdg-open").arg(&s).spawn();
     }
@@ -368,7 +373,15 @@ fn open_path_in_shell(path: &str) -> Result<(), String> {
             .spawn()
             .map_err(|e| e.to_string())?;
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        // macOS 的打开入口（按关联程序）
+        std::process::Command::new("open")
+            .arg(path)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         std::process::Command::new("xdg-open")
             .arg(path)
